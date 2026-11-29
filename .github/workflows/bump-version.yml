@@ -200,6 +200,22 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
+      - name: Check the base branch has not moved since the checkout
+        id: base_check
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Reason: the bumped files come from the checkout at GITHUB_SHA. If the base
+          # branch moved since then (a re-run keeps the original GITHUB_SHA), committing
+          # them on top of the newer head would silently revert those changes; the
+          # commit step's expectedHeadOid only guards the bump branch (qte77/.github#79).
+          head=$(gh api "repos/$REPO/git/ref/heads/$BASE_REF" --jq '.object.sha')
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::error::$BASE_REF moved since this run's checkout (${GITHUB_SHA:0:7} -> ${head:0:7}). Dispatch a new bump run from the current $BASE_REF; do not re-run this one."
+            exit 1
+          fi
+
       - name: Signed commit and push branch
         id: commit
         env:
@@ -221,7 +237,9 @@ jobs:
           #  2. File contents ride in the request BODY (base64 additions), not an
           #     argv CLI arg, so a large uv.lock never hits 'Argument list too
           #     long' (supersedes the --input workaround in #36 / issue #38).
-          BASE_SHA=$(gh api "repos/$REPO/git/ref/heads/$BASE_REF" --jq '.object.sha')
+          # Base the bump branch on the checked-out commit (base_check confirmed it was the
+          # head), so a base move after that check shows up as a normal PR diff, not a revert.
+          BASE_SHA="$GITHUB_SHA"
 
           # createCommitOnBranch applies fileChanges onto an existing branch ref,
           # so point the bump branch at the base commit first (force-reset a stale
@@ -294,7 +312,9 @@ jobs:
         # Cleanup intentionally omits tag/release deletion: GitHub's release
         # immutability remembers deleted tag names forever, so deleting on
         # failure permanently burns the version number. See qte77/.github#23.
-        if: failure() || cancelled()
+        # Reason: a base_check failure happens before any branch change; skipping cleanup
+        # then leaves an existing bump PR of the same run number (re-run) untouched.
+        if: (failure() || cancelled()) && steps.base_check.outcome != 'failure'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
           BRANCH_PREFIX: ${{ inputs.branch_prefix }}
