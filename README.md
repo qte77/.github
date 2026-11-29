@@ -242,7 +242,7 @@ Pin `@main` to the release tag's commit (`@<SHA>  # vX.Y.Z`) for stricter reprod
 
 ### Publish release
 
-`publish-release.yml` creates a GitHub Release for an existing tag, extracting notes from the `## [version]` block of the changelog. Falls back to GitHub's auto-generated notes when the block is missing or empty. Use it as a manual-dispatch step after a tag has been created, or chain it on `tag-release.yml`'s `tag` output (see above).
+`publish-release.yml` creates a GitHub Release for an existing tag, extracting notes from the `## [version]` block of the changelog. Falls back to GitHub's auto-generated notes when the block is missing or empty. A trailing `---` separator and blank lines are dropped first, so they never end up in the notes and an entry-less version still falls back. Use it as a manual-dispatch step after a tag has been created, or chain it on `tag-release.yml`'s `tag` output (see above).
 
 **Permissions required:** `contents: write` (no `secrets: inherit` — uses default `GITHUB_TOKEN`).
 
