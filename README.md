@@ -130,6 +130,8 @@ jobs:
 
 The `bump-version.yml` reusable workflow runs `bump-my-version` on the caller's project, makes a signed commit via the GitHub API, pushes a bump branch, and opens a PR. It does **not** create tags or releases — pair it with `tag-release.yml` (fires on merge to main) and optionally `publish-release.yml` (manual dispatch) for the full bump→tag→release pipeline.
 
+The run fails before touching the bump branch when the base branch moved after the run's checkout, and an open bump PR is left untouched. A re-run keeps its original commit, so re-running an old run fails this way too. Dispatch a new run instead ([#79](https://github.com/qte77/.github/issues/79)).
+
 ```yaml
 name: Bump Version
 on:
