@@ -68,3 +68,18 @@ def test_last_block_without_separator(tmp_path):
 def test_changelog_without_separators(tmp_path):
     changelog = "## [1.1.0] - 2026-02-01\n\n- b\n\n## [1.0.0] - 2026-01-01\n\n- a\n"
     assert notes("1.1.0", changelog, tmp_path) == "\n- b"
+
+
+def test_separator_inside_a_block_is_kept(tmp_path):
+    changelog = "## [2.0.0] - 2026-03-01\n\n- a\n\n---\n\n- b\n\n---\n\n## [1.0.0] - 2026-01-01\n\n- c\n"
+    assert notes("2.0.0", changelog, tmp_path) == "\n- a\n\n---\n\n- b"
+
+
+def test_separator_with_trailing_space_is_dropped(tmp_path):
+    changelog = "## [2.0.0] - 2026-03-01\n\n- a\n\n--- \n\n## [1.0.0] - 2026-01-01\n\n- c\n"
+    assert notes("2.0.0", changelog, tmp_path) == "\n- a"
+
+
+def test_crlf_separator_is_dropped(tmp_path):
+    changelog = "## [2.0.0] - 2026-03-01\r\n\r\n- a\r\n\r\n---\r\n\r\n## [1.0.0] - 2026-01-01\r\n\r\n- c\r\n"
+    assert notes("2.0.0", changelog, tmp_path).replace("\r", "") == "\n- a"

@@ -10,6 +10,7 @@ on:
       - ".github/workflows/publish-release.yml"
       - ".github/workflows/test-release-notes.yml"
       - "tests/release/**"
+      - "pyproject.toml"
   workflow_dispatch:
 
 permissions:

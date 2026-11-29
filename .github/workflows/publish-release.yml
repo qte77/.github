@@ -81,7 +81,8 @@ jobs:
             in_block && /^## \[/ { exit }
             in_block { line[++n] = $0 }
             END {
-              while (n > 0 && (line[n] ~ /^[[:space:]]*$/ || line[n] == "---")) n--
+              # Blank, `---`, or either with trailing spaces or a CR (CRLF files).
+              while (n > 0 && line[n] ~ /^[[:space:]]*(---)?[[:space:]]*$/) n--
               for (i = 1; i <= n; i++) print line[i]
             }
           ' "$CHANGELOG_PATH" 2>/dev/null) || NOTES=""
