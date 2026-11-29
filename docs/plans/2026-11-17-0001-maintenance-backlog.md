@@ -5,8 +5,8 @@ TODOs by value and effort; this plan lists this repo's rows above its cut, each 
 found no open PRs, alerts or TODO markers here, only issues. Lower-value open issues (#22, #29, #37) are not part of
 this arc and stay in GitHub Issues.
 
-**Updated 2026-11-29.** Shipped or closed: rows 1, 2, 4 and 5 (#35, #34 and #23 closed 2026-11-17, #63 closed
-2026-11-22) and row 6 (#44 closed 2026-11-26, after Dependabot bumped the tag-form pin in two pilot callers).
+**Updated 2026-11-29.** Shipped or closed: rows 1, 2, 4 and 5 (#35, #34 and #23 closed 2026-11-17, #63 closed as
+not planned 2026-11-22) and row 6 (#44 closed 2026-11-26, after Dependabot bumped the tag-form pin in two pilot callers).
 Outside the rows, `v0.1.3` was released on 2026-11-29 via #85. It ships #82 (bump-version fails when the base branch
 moved, #79) and #84 (publish-release trims a trailing `---` from the notes, #83). Open: rows 3, 7 and 8.
 
@@ -20,7 +20,9 @@ moved, #79) and #84 (publish-release trims a trailing `---` from the notes, #83)
 2. **Row 3 (#70)** needs the owner to set up a GitHub App and its secrets.
 3. **Row 8 (#19)** waits for the owner's call (see the default below).
 
-Moving callers from `v0.1.2` to `v0.1.3` is left to Dependabot. Callers' Dependabot cooldowns count from the release
+Four callers were re-pinned to `v0.1.3` by hand on 2026-11-29: qte77/gha-rxiv-feed-action#267,
+qte77/gha-rxiv-paper-eval#132, qte77/gha-contribution-ascii#117 and qte77/gha-llms-txt-action#36. Moving the other
+callers from `v0.1.2` to `v0.1.3` is left to Dependabot. Callers' Dependabot cooldowns count from the release
 date, so bump PRs are expected from early December; callers still on `v0.1.2` after that are re-pinned by hand.
 
 **The loop:** one topic per branch and PR. Changes to `.github/workflows/` here affect every caller, so check the
@@ -62,10 +64,10 @@ go-ahead for the session.
 | # | Item | Value / effort | Gate | Done when |
 |---|---|---|---|---|
 | ~~1~~ | ~~Close #35 (notify upsert shipped in #50), or narrow it to the optional lychee token point~~ | shipped | owner | #35 closed 2026-11-17 |
-| ~~2~~ | ~~Decide #63 (pinned run steps so callers need no allow-list)~~ | shipped | owner | #63 closed 2026-11-22 |
+| ~~2~~ | ~~Decide #63 (pinned run steps so callers need no allow-list)~~ | closed, not planned | owner | #63 closed as not planned 2026-11-22 |
 | 3 | Bump PRs run their required checks: create the estate GitHub App, store its credentials, pass them from callers (#70) | broken automation / M | owner | A bump PR opened by the reusable workflow runs every required check without a manual reopen |
 | ~~4~~ | ~~Close #34 (reusable `lint-actions.yml` is on `main`)~~ | shipped | owner | #34 closed 2026-11-17 |
 | ~~5~~ | ~~Close #23 per the default~~ | shipped | owner | #23 closed 2026-11-17 |
-| ~~6~~ | ~~Re-pin callers to `@<sha>  # v<tag>` and confirm a Dependabot bump (#44 steps 2-3)~~ | shipped | agent | #44 closed 2026-11-26: Dependabot bumped the tag form in gha-rxiv-paper-eval#127 and gha-rxiv-feed-action#262. #44 notes three callers left out of that rollout; the estate maintenance plan follows them |
+| ~~6~~ | ~~Re-pin callers to `@<sha>  # v<tag>` and confirm a Dependabot bump (#44 steps 2-3)~~ | shipped | agent | #44 closed 2026-11-26: Dependabot bumped the tag form in gha-rxiv-paper-eval#127 and gha-rxiv-feed-action#262. #44 notes three callers left out of that rollout; the estate maintenance plan follows them. Four callers moved on to `v0.1.3` by hand on 2026-11-29 (see Start here) |
 | 7 | Dependabot `github-actions` updates in every caller (#18) | automation / S | agent | Each caller listed in #18 has a `github-actions` Dependabot entry; #18 closed |
 | 8 | Rename `lint-md-links.yml` to `lint-md-and-links.yaml` (#19) | hygiene / M | owner | Owner decision applied: renamed with all callers migrated, or #19 closed |
