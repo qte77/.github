@@ -8,7 +8,8 @@
 accept = [200, 202, 204, 301, 401, 403, 429, 503]
 
 # Retry transient failures before declaring a link dead: github.com blob pages
-# sometimes answer 503 even to an authenticated lychee (seen 2026-11-24). Since
-# 503 is accepted above, the retries now cover timeouts and other errors.
+# sometimes answer 503 even to an authenticated lychee (seen 2026-11-24). 503 is
+# accepted above, so it is never retried; retries cover timeouts, connection
+# resets, 408, 429 and other 5xx.
 max_retries = 4
 retry_wait_time = 5
