@@ -323,7 +323,7 @@ These templates pair with the reusable lint workflow above. Copy into a downstre
 | File | Purpose |
 |---|---|
 | `.markdownlint.jsonc` | Markdown style rules (MD013 disabled, MD060 padded tables, frontmatter-aware MD041) |
-| `lychee.toml` | Link checker config (accept common bot-blocking codes) |
+| `lychee.toml` | Link checker config (accepts common bot-blocking and rate-limit codes, and 503 from github.com blob pages; retries other transient failures up to 4 times) |
 
 ### Local linting
 
