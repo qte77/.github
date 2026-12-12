@@ -1,0 +1,18 @@
+---
+# Self-test for the dependency-review.yml reusable: call it the way a consumer
+# would, on PRs that change it.
+name: Test Dependency Review Reusable
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/dependency-review.yml"
+      - ".github/workflows/test-dependency-review.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    uses: ./.github/workflows/dependency-review.yml
