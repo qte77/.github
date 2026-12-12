@@ -4,16 +4,19 @@ name: Dependency Review
 # Reusable: on a pull request, compare the base and head dependency graphs and
 # fail when the PR adds a dependency with a known vulnerability at or above
 # fail_on_severity, or (when allow_licenses is set) one whose licence is not on
-# the list. Works on public repos; private repos need GitHub Code Security.
+# the list. Dependency scopes are the action's defaults; this workflow does not
+# set them. Runs on pull_request events only: under any other event (push,
+# merge_group, pull_request_target) the job is skipped, not failed. Tested on
+# public repos only.
 #
 # uv.lock changes are seen: the dependency-graph compare API that the action
 # calls lists added and removed uv.lock packages, transitive ones included
-# (checked on qte77/gha-issue-triage, see qte77/.github#89). GitHub's docs say
-# Dependabot alerts skip SHA-pinned actions; this check probably adds little
-# for them either (not verified).
+# (checked on one commit pair in qte77/gha-issue-triage, see qte77/.github#89).
+# GitHub's docs say Dependabot alerts skip SHA-pinned actions; this check
+# probably adds little for them either (not verified).
 #
-# The action reads the GitHub API only, so there is no checkout. PR comments
-# stay off, so callers need only contents: read. Thin caller, e.g.:
+# No checkout is needed. PR comments stay off, so callers need only
+# contents: read. Thin caller, e.g.:
 #
 #   on:
 #     pull_request:
