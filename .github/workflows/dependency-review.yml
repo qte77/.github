@@ -1,0 +1,56 @@
+---
+name: Dependency Review
+
+# Reusable: on a pull request, compare the base and head dependency graphs and
+# fail when the PR adds a dependency with a known vulnerability at or above
+# fail_on_severity, or (when allow_licenses is set) one whose licence is not on
+# the list. Dependency scopes are the action's defaults; this workflow does not
+# set them. Runs on pull_request events only: under any other event (push,
+# merge_group, pull_request_target) the job is skipped, not failed. Tested on
+# public repos only.
+#
+# uv.lock changes are seen: the dependency-graph compare API that the action
+# calls lists added and removed uv.lock packages, transitive ones included
+# (checked on one commit pair in qte77/gha-issue-triage, see qte77/.github#89).
+# GitHub's docs say Dependabot alerts skip SHA-pinned actions; this check
+# probably adds little for them either (not verified).
+#
+# No checkout is needed. PR comments stay off, so callers need only
+# contents: read. Thin caller, e.g.:
+#
+#   on:
+#     pull_request:
+#       branches: [main]
+#   permissions:
+#     contents: read
+#   jobs:
+#     dependency-review:
+#       uses: qte77/.github/.github/workflows/dependency-review.yml@main
+
+on:
+  workflow_call:
+    inputs:
+      fail_on_severity:
+        description: "Lowest advisory severity that fails the PR: low, moderate, high or critical"
+        required: false
+        type: string
+        default: "high"
+      allow_licenses:
+        description: "Comma-separated SPDX licences to allow; empty sets no allow-list"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Dependency review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec  # v5.0.1
+        with:
+          fail-on-severity: ${{ inputs.fail_on_severity }}
+          allow-licenses: ${{ inputs.allow_licenses }}
