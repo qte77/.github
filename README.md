@@ -127,6 +127,27 @@ jobs:
     uses: qte77/.github/.github/workflows/lint-md-links.yml@<SHA>
 ```
 
+### Dependency review
+
+`dependency-review.yml` runs on `pull_request` only; other events skip the job. It needs
+`contents: read`. Since v0.1.4.
+
+| Input | Type | Default | Purpose |
+|---|---|---|---|
+| `fail_on_severity` | string | `high` | Lowest advisory severity that fails the PR: `low`, `moderate`, `high` or `critical` |
+| `allow_licenses` | string | `""` | Comma-separated SPDX licences to allow; empty sets no allow-list |
+
+```yaml
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  dependency-review:
+    uses: qte77/.github/.github/workflows/dependency-review.yml@<SHA>  # v0.1.4
+```
+
 ### Bump version (workflow_dispatch)
 
 The `bump-version.yml` reusable workflow runs `bump-my-version` on the caller's project, makes a signed commit via the GitHub API, pushes a bump branch, and opens a PR. It does **not** create tags or releases — pair it with `tag-release.yml` (fires on merge to main) and optionally `publish-release.yml` (manual dispatch) for the full bump→tag→release pipeline.
