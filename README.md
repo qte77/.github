@@ -317,7 +317,7 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
 ```
 
 Each caller pulls updates on its own cadence. No central fan-out, no `repository_dispatch`, no scripted bumps.
