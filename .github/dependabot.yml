@@ -1,5 +1,5 @@
 ---
-# Dependabot configuration: keep every ecosystem in this repo on a weekly
+# Dependabot configuration: keep every ecosystem in this repo on a monthly
 # update cadence, grouped so routine bumps land as one PR per group instead
 # of one per dependency.
 # Docs:
@@ -19,19 +19,15 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     groups:
       actions-security-updates:
         applies-to: security-updates
         patterns:
           - "*"
       actions-version-updates:
-        applies-to: version-updates
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
+        applies-to: "version-updates"
+        patterns: ["*"]
 
   # Python, managed via uv: the repo root (github-decide, dependency-groups
   # only, no committed uv.lock) and tests/ci-python (its own pyproject.toml
@@ -41,16 +37,12 @@ updates:
       - "/"
       - "/tests/ci-python"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     groups:
       uv-security-updates:
         applies-to: security-updates
         patterns:
           - "*"
       uv-version-updates:
-        applies-to: version-updates
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
+        applies-to: "version-updates"
+        patterns: ["*"]
