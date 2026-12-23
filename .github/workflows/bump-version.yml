@@ -75,6 +75,14 @@ on:
         required: false
         type: string
         default: ""
+      # --- harden-runner egress opt-in (default audit; nothing blocked) ---
+      harden_allowed_endpoints:
+        # Reason: block mode with an empty list sets no egress rules, so block is
+        # tied to a non-empty list instead of a separate policy input.
+        description: "harden-runner host:port allow-list (space-separated); non-empty means block, empty audit"
+        required: false
+        type: string
+        default: ""
     secrets:
       app_private_key:
         description: "Private key of the app_client_id App (contents + pull-requests write)"
@@ -108,6 +116,12 @@ jobs:
       REPO: ${{ github.repository }}
       BASE_REF: ${{ github.ref_name }}
     steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
+        with:
+          egress-policy: ${{ inputs.harden_allowed_endpoints != '' && 'block' || 'audit' }}
+          allowed-endpoints: ${{ inputs.harden_allowed_endpoints }}
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 1

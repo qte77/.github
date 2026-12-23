@@ -199,6 +199,7 @@ Inputs (all optional except `bump_type`):
 | `config_file` | `""` | bump-my-version config path for monorepos (e.g. `packages/core/pyproject.toml`); commands still run from the repo root |
 | `lockfile_dirs` | `"."` | Space-separated directories to `uv lock` in when `sync_lockfile` is on |
 | `app_client_id` | `""` | GitHub App client ID. With the `app_private_key` secret, the bump commit and PR use an App installation token, so the PR's `pull_request` CI runs (events made with `GITHUB_TOKEN` start no workflow runs). Unset keeps `GITHUB_TOKEN` |
+| `harden_allowed_endpoints` | `""` | Space-separated `host:port` list. Empty runs harden-runner with `egress-policy: audit` (logs outbound hosts, blocks nothing); non-empty switches it to `block` with this allow-list |
 
 Secrets (optional): `app_private_key`, the private key of the App named by `app_client_id`. The App needs contents and pull-requests write and must be installed on the caller repo. Pass both explicitly from the caller job:
 
@@ -209,6 +210,8 @@ Secrets (optional): `app_private_key`, the private key of the App named by `app_
     secrets:
       app_private_key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 ```
+
+The first step is [harden-runner](https://github.com/step-security/harden-runner), because a caller can't add steps to a called workflow. Its step log links to StepSecurity's insights page for the run, with the outbound hosts and a recommended policy; take the allow-list for block mode from an audit run. Its free tier covers public repos on GitHub-hosted runners; in a private repo without a StepSecurity subscription the step passes but monitors nothing. A caller whose Actions allow-list is restricted needs `step-security/harden-runner` allowed (it is a Marketplace verified creator).
 
 The bump always runs with `--no-commit --no-tag`, whatever the caller's `[tool.bumpversion]` says: the signed commit is built from the working-tree diff, and tagging belongs to `tag-release.yml`.
 
