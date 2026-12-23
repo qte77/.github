@@ -77,8 +77,8 @@ on:
         default: ""
       # --- harden-runner egress opt-in (default audit; nothing blocked) ---
       harden_allowed_endpoints:
-        # Reason: block mode with an empty list sets no egress rules, so block is
-        # tied to a non-empty list instead of a separate policy input.
+        # Reason: block needs an allow-list to be useful (empty block rejects all egress in the
+        # community agent), so block is tied to a non-empty list instead of a separate policy input.
         description: "harden-runner host:port allow-list (space-separated); non-empty means block, empty audit"
         required: false
         type: string
