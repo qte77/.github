@@ -365,6 +365,12 @@ jobs:
     outputs: *bump_outputs
     env: *bump_env
     steps:
+      # A skipped control must show up, not pass quietly green.
+      - name: Warn that the egress allow-list is ignored
+        if: inputs.harden_allowed_endpoints != ''
+        run: >-
+          echo "::warning::harden_allowed_endpoints is set, but this is a private repo:
+          harden-runner did not run, so egress was not blocked."
       - *step_checkout
       - *step_setup_python
       - *step_install_bmv
