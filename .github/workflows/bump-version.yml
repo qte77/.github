@@ -365,12 +365,15 @@ jobs:
     outputs: *bump_outputs
     env: *bump_env
     steps:
-      # A skipped control must show up, not pass quietly green.
-      - name: Warn that the egress allow-list is ignored
-        if: inputs.harden_allowed_endpoints != ''
+      # A skipped control must show up, not pass quietly green: warn when an allow-list was
+      # asked for, or when the payload did not say the repo is private (fail-closed fallback).
+      - name: Warn that harden-runner did not run
+        if: inputs.harden_allowed_endpoints != '' || toJSON(github.event.repository.private) != 'true'
+        env:
+          REPO_PRIVATE: ${{ toJSON(github.event.repository.private) }}
         run: >-
-          echo "::warning::harden_allowed_endpoints is set, but this is a private repo:
-          harden-runner did not run, so egress was not blocked."
+          echo "::warning::harden-runner did not run (repository.private is $REPO_PRIVATE):
+          egress was not monitored, and harden_allowed_endpoints, if set, was not applied."
       - *step_checkout
       - *step_setup_python
       - *step_install_bmv
