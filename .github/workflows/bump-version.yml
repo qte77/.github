@@ -75,6 +75,15 @@ on:
         required: false
         type: string
         default: ""
+      # --- harden-runner egress opt-in (default audit; nothing blocked) ---
+      harden_allowed_endpoints:
+        # Reason: block needs an allow-list to be useful (empty block rejects all egress in the
+        # community agent), so block is tied to a non-empty list instead of a separate policy input.
+        # Private callers run the bump-private job, which has no harden-runner, so this input is unused there.
+        description: "harden-runner host:port allow-list (space-separated); non-empty means block, empty audit"
+        required: false
+        type: string
+        default: ""
     secrets:
       app_private_key:
         description: "Private key of the app_client_id App (contents + pull-requests write)"
@@ -82,58 +91,74 @@ on:
     outputs:
       previous_version:
         description: "Version before bump"
-        value: ${{ jobs.bump.outputs.previous_version }}
+        value: ${{ jobs.bump.outputs.previous_version || jobs.bump-private.outputs.previous_version }}
       current_version:
         description: "Version after bump"
-        value: ${{ jobs.bump.outputs.current_version }}
+        value: ${{ jobs.bump.outputs.current_version || jobs.bump-private.outputs.current_version }}
       branch:
         description: "Bump branch name"
-        value: ${{ jobs.bump.outputs.branch }}
+        value: ${{ jobs.bump.outputs.branch || jobs.bump-private.outputs.branch }}
       pr_url:
         description: "PR URL (empty when open_pr=false)"
-        value: ${{ jobs.bump.outputs.pr_url }}
+        value: ${{ jobs.bump.outputs.pr_url || jobs.bump-private.outputs.pr_url }}
 
 jobs:
+  # Two jobs with the same steps (YAML aliases); exactly one runs. harden-runner posts run data
+  # to StepSecurity, and a step-level if: can't skip its pre phase, so private callers get a job
+  # without it. Reason for toJSON: == coerces null and false both to 0, so a plain
+  # `private == false` would also be true when the field is missing; the string compare is not.
   bump:
+    if: toJSON(github.event.repository.private) == 'false'
     runs-on: ubuntu-latest
-    permissions:
+    permissions: &bump_permissions
       contents: write
       pull-requests: write
-    outputs:
+    outputs: &bump_outputs
       previous_version: ${{ steps.bump.outputs.previous_version }}
       current_version: ${{ steps.bump.outputs.current_version }}
       branch: ${{ steps.commit.outputs.branch }}
       pr_url: ${{ steps.pr.outputs.pr_url }}
-    env:
+    env: &bump_env
       REPO: ${{ github.repository }}
       BASE_REF: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
+        with:
+          egress-policy: ${{ inputs.harden_allowed_endpoints != '' && 'block' || 'audit' }}
+          allowed-endpoints: ${{ inputs.harden_allowed_endpoints }}
+
+      - &step_checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
 
       # pip path: set up Python when not using uv
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      - &step_setup_python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         if: ${{ !inputs.use_uv }}
         with:
           python-version: ${{ inputs.python_version }}
 
-      - name: Install bump-my-version (pip path)
+      - &step_install_bmv
+        name: Install bump-my-version (pip path)
         if: ${{ !inputs.use_uv }}
         env:
           PIN: ${{ inputs.bump_my_version_pin }}
         run: pip install "bump-my-version==$PIN"
 
       # uv path: set up uv when any uv opt-in is active
-      - name: Setup uv
+      - &step_setup_uv
+        name: Setup uv
         if: ${{ inputs.use_uv || inputs.sync_lockfile || inputs.collect_scriv }}
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: "**/uv.lock"
 
-      - name: Bump version (files only)
+      - &step_bump
+        name: Bump version (files only)
         id: bump
         env:
           BUMP_TYPE: ${{ inputs.bump_type }}
@@ -159,7 +184,8 @@ jobs:
           echo "previous_version=$previous" >> "$GITHUB_OUTPUT"
           echo "current_version=$current" >> "$GITHUB_OUTPUT"
 
-      - name: Sync uv.lock
+      - &step_sync_lock
+        name: Sync uv.lock
         if: inputs.sync_lockfile
         env:
           LOCKFILE_DIRS: ${{ inputs.lockfile_dirs }}
@@ -172,7 +198,8 @@ jobs:
             uv lock --directory "$dir"
           done
 
-      - name: Collect changelog fragments (scriv)
+      - &step_scriv
+        name: Collect changelog fragments (scriv)
         if: inputs.collect_scriv
         env:
           NEW_VERSION: ${{ steps.bump.outputs.current_version }}
@@ -190,7 +217,8 @@ jobs:
             echo "no changelog fragments to collect"
           fi
 
-      - name: Mint GitHub App token (opt-in)
+      - &step_app_token
+        name: Mint GitHub App token (opt-in)
         id: app
         if: inputs.app_client_id != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
@@ -200,7 +228,8 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - name: Check the base branch has not moved since the checkout
+      - &step_base_check
+        name: Check the base branch has not moved since the checkout
         id: base_check
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
@@ -216,7 +245,8 @@ jobs:
             exit 1
           fi
 
-      - name: Signed commit and push branch
+      - &step_commit
+        name: Signed commit and push branch
         id: commit
         env:
           # Reason: an App token makes the PR start CI; GITHUB_TOKEN is the default.
@@ -288,7 +318,8 @@ jobs:
 
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
 
-      - name: Create PR
+      - &step_create_pr
+        name: Create PR
         id: pr
         if: inputs.open_pr == 'true'
         env:
@@ -308,7 +339,8 @@ jobs:
             --body "$body")
           echo "pr_url=$pr_url" >> "$GITHUB_OUTPUT"
 
-      - name: Cleanup on failure
+      - &step_cleanup
+        name: Cleanup on failure
         # Cleanup intentionally omits tag/release deletion: GitHub's release
         # immutability remembers deleted tag names forever, so deleting on
         # failure permanently burns the version number. See qte77/.github#23.
@@ -323,3 +355,34 @@ jobs:
           BRANCH="$BRANCH_PREFIX-$RUN_NUMBER-$BASE_REF"
           gh pr close "$BRANCH" --comment "Closing PR '$BRANCH' to rollback after failure" 2>/dev/null || true
           gh api "repos/$REPO/git/refs/heads/$BRANCH" -X DELETE 2>/dev/null || true
+
+  bump-private:
+    # Private callers, and any event whose payload lacks repository.private (fail closed):
+    # the same steps without harden-runner, so nothing is sent to StepSecurity.
+    if: toJSON(github.event.repository.private) != 'false'
+    runs-on: ubuntu-latest
+    permissions: *bump_permissions
+    outputs: *bump_outputs
+    env: *bump_env
+    steps:
+      # A skipped control must show up, not pass quietly green: warn when an allow-list was
+      # asked for, or when the payload did not say the repo is private (fail-closed fallback).
+      - name: Warn that harden-runner did not run
+        if: inputs.harden_allowed_endpoints != '' || toJSON(github.event.repository.private) != 'true'
+        env:
+          REPO_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+        run: >-
+          echo "::warning::harden-runner did not run (repository.private is $REPO_PRIVATE):
+          egress was not monitored, and harden_allowed_endpoints, if set, was not applied."
+      - *step_checkout
+      - *step_setup_python
+      - *step_install_bmv
+      - *step_setup_uv
+      - *step_bump
+      - *step_sync_lock
+      - *step_scriv
+      - *step_app_token
+      - *step_base_check
+      - *step_commit
+      - *step_create_pr
+      - *step_cleanup
