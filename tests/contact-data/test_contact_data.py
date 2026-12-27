@@ -74,6 +74,30 @@ def test_file_that_git_calls_binary(repo, capsys, attributes):
     assert code == 1 and "email address in added text" in out
 
 
+@pytest.mark.parametrize("before", ["x\r", "x\rdiff --\n", "x\r@@\r\n"])
+def test_text_after_a_bare_carriage_return(repo, capsys, before):
+    base = git("rev-parse", "HEAD")
+    (repo / "a.md").write_bytes((before + BAD).encode())
+    commit("x")
+    assert run(capsys, base)[0] == 1
+
+
+@pytest.mark.parametrize(("resolution", "code"), [("+49 170 " + "1234567", 1), ("git@github.com:o/r.git", 0)])
+def test_text_added_while_resolving_a_merge(repo, capsys, resolution, code):
+    main_branch = git("branch", "--show-current")
+    git("checkout", "-q", "-b", "side")
+    (repo / "a.md").write_text("side\n")
+    commit("side")
+    git("checkout", "-q", main_branch)
+    (repo / "a.md").write_text("main\n")
+    commit("main")
+    subprocess.run(["git", "merge", "-q", "--no-commit", "side"], capture_output=True, check=False)
+    (repo / "a.md").write_text(resolution + "\n")
+    base = git("rev-parse", "HEAD")
+    commit("merge")
+    assert run(capsys, base)[0] == code
+
+
 def test_file_names_and_skipped_paths_do_not_count(repo, capsys):
     base = git("rev-parse", "HEAD")
     (repo / "getty@tty1.service").write_text("a")

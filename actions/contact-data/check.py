@@ -47,17 +47,23 @@ def findings(text: str) -> set[str]:
 
 
 def _git(*args: str) -> str:
-    return subprocess.run(["git", *args], check=True, capture_output=True, encoding="utf-8", errors="replace").stdout
+    # Decoded here, because text mode would turn a bare carriage return in a file into a new diff line.
+    return subprocess.run(["git", *args], check=True, capture_output=True).stdout.decode("utf-8", "replace")
 
 
 def added(diff: str) -> list[str]:
-    """Return the added lines of a diff, without the file names above each file's first @@ line."""
-    lines, in_hunk = [], False
+    """Return the added lines of a diff, without the file names above each file's first @@ line.
+
+    A merge has one marker column per parent, and one @ more per parent in its @@@ line.
+    """
+    lines, columns = [], 0
     for line in diff.split("\n"):
-        if line.startswith(("diff --", "@@")):
-            in_hunk = line.startswith("@@")
-        elif in_hunk and line.startswith("+"):
-            lines.append(line[1:])
+        if line.startswith("diff --"):
+            columns = 0
+        elif line.startswith("@@"):
+            columns = len(line) - len(line.lstrip("@")) - 1
+        elif "+" in line[:columns]:
+            lines.append(line[columns:])
     return lines
 
 
@@ -86,7 +92,7 @@ def main(env: Mapping[str, str]) -> int:
     try:
         count, found = scan(env.get("BASE", ""), env.get("HEAD") or "HEAD", exclude)
     except subprocess.CalledProcessError as error:  # for example the old tip after a force push
-        print(f"contact-data: git {error.cmd[1]} failed: {error.stderr.strip()}")
+        print(f"contact-data: git {error.cmd[1]} failed: {error.stderr.decode('utf-8', 'replace').strip()}")
         return 2
     print(f"contact-data: {count} commit(s) checked")
     for line in found:

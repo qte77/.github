@@ -180,7 +180,7 @@ jobs:
 - Never checked: `*.lock` files, `vendor/` folders and UTF-16 text. `package-lock.json` is.
 - Scraped or numeric data can look like a phone number: list such folders in `exclude` from the start.
 - Only new commits are checked, so old ones don't turn a repo red. A manual run checks the latest one,
-  and so does the first push of a new repo. After a force push to `main` the check stops with an error.
+  and so does the first push of a new repo. If a force push dropped the old tip, it stops with an error.
 - The push run on `main` reports what a PR can't show, such as the author address GitHub puts on a
   merge commit. By then the commit is public.
 - Contributors who commit with their own address fail it too; making it required asks them for a
