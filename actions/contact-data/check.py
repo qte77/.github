@@ -34,6 +34,10 @@ PHONE = re.compile(
     r"|\(\d{3}\) ?\d{3}-\d{4}|\d{3}([-. ])\d{3}\1\d{4}"  # (415) 555-...
     r")(?![\w-])"
 )
+# File names go to the log only when they can't hold contact data or a workflow command:
+# plain characters, and no nine digits without a letter between them, except a leading date and time.
+PLAIN_NAME = re.compile(r"(?!.*(?:\d[^A-Za-z\d]*){9})[\w./ ()\[\]-]+", re.ASCII)
+STAMP = re.compile(r"(?:^|(?<=/))20\d\d-?[01]\d-?[0-3]\d[_-][0-2]\d[0-5]\d(?:[0-5]\d)?[_-](?=[a-z])", re.ASCII)
 SKIP = (":(exclude)*.lock", ":(exclude)vendor/*", ":(exclude)*/vendor/*")
 # Read every file as text: a .gitattributes in the pull request could otherwise hide one as binary.
 AS_TEXT = ("--text", "--no-textconv", "--no-ext-diff", "--no-color", "--no-prefix")
@@ -84,7 +88,7 @@ def scan(base: str, head: str, exclude: list[str]) -> tuple[int, list[str]]:
         places["message"] = _git("show", "-s", "--format=%B", sha).split("\n")
         diff = _git("show", "--format=", "--unified=0", *AS_TEXT, sha, "--", ".", *paths)
         for name, lines in added(diff).items():
-            shown = "a file whose name holds contact data" if findings(name) else name
+            shown = name if PLAIN_NAME.fullmatch(STAMP.sub("", name)) else "a file whose name is not shown"
             places.setdefault(f"added text of {shown}", []).extend(lines)
         for place, lines in places.items():
             kinds = {kind for line in lines for kind in findings(line)}
