@@ -177,7 +177,8 @@ jobs:
 
 - `exclude` (optional): paths whose added lines are not checked, such as test files with made-up
   addresses. Author, committer and message are always checked.
-- Never checked: `*.lock` files, `vendor/` folders and UTF-16 text. `package-lock.json` is.
+- Never checked: `*.lock` files, `vendor/` folders, UTF-16 text, and text added while resolving a merge
+  in a file git treats as binary. `package-lock.json` is checked.
 - Scraped or numeric data can look like a phone number: list such folders in `exclude` from the start.
 - Only new commits are checked, so old ones don't turn a repo red. A manual run checks the latest one,
   and so does the first push of a new repo. If a force push dropped the old tip, it stops with an error.
