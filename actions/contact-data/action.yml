@@ -1,0 +1,28 @@
+---
+name: "No contact data in new commits"
+description: >-
+  Check out the caller's repo with its history and fail when a new commit holds an email address or
+  phone number: in the author or committer, the message or the added lines. Prints where, never what.
+author: qte77
+
+inputs:
+  exclude:
+    description: >-
+      Paths whose added lines are not checked, one per line (git pathspecs, for example tests/).
+      Author, committer and message are always checked.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - shell: bash
+      env:
+        BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        EXCLUDE: ${{ inputs.exclude }}
+      run: python3 "$GITHUB_ACTION_PATH/check.py"

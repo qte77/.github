@@ -1,0 +1,190 @@
+"""actions/contact-data/check.py on small real repos. Contact data is put together here so no file holds it."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+from check import findings, main
+
+BAD = "jane" + "@" + "corp-mail.test.de"
+OK = "1+jane@users.noreply.github.com"
+PHONE = "+49 170 " + "1234567"
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    for name in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL", "GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"):
+        monkeypatch.delenv(name, raising=False)
+    git("init", "-q")
+    commit("start")
+    return tmp_path
+
+
+def git(*args):
+    done = subprocess.run(["git", *args], check=True, capture_output=True, text=True)
+    return done.stdout.strip()
+
+
+def commit(message, author=OK, committer=OK, name="j"):
+    git("add", "-A")
+    who = ("-c", "user.name=j", "-c", "commit.gpgsign=false", "-c", f"author.name={name}")
+    who += ("-c", f"author.email={author}", "-c", f"committer.email={committer}")
+    git(*who, "commit", "-q", "--allow-empty", "-m", message)
+    return git("rev-parse", "HEAD")
+
+
+def run(capsys, base, exclude=""):
+    code = main({"BASE": base, "HEAD": "HEAD", "EXCLUDE": exclude})
+    out = capsys.readouterr().out
+    assert BAD not in out and PHONE not in out
+    return code, out
+
+
+def test_clean_commits_pass(repo, capsys):
+    base = git("rev-parse", "HEAD")
+    (repo / "a.md").write_text("write to me@example.org or git@github.com:o/r.git")
+    commit("x\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
+    assert run(capsys, base) == (0, "contact-data: 1 commit(s) checked\n")
+
+
+@pytest.mark.parametrize(
+    ("data", "place"),
+    [
+        ({"message": "x", "author": BAD}, "author or committer"),
+        ({"message": "x", "committer": BAD}, "author or committer"),
+        ({"message": "x", "name": BAD}, "author or committer"),
+        ({"message": f"title\n\nBy <{BAD}>"}, "message"),
+    ],
+)
+def test_address_in_commit_data(repo, capsys, data, place):
+    base = git("rev-parse", "HEAD")
+    commit(**data)
+    code, out = run(capsys, base, exclude="*")
+    assert code == 1 and f"email address in {place}" in out
+
+
+@pytest.mark.parametrize("attributes", ["*.md -diff", "* binary", ""])
+def test_file_that_git_calls_binary(repo, capsys, attributes):
+    base = git("rev-parse", "HEAD")
+    (repo / ".gitattributes").write_text(attributes)
+    (repo / "a.md").write_text(BAD if attributes else "\0\n" + BAD)
+    commit("x")
+    code, out = run(capsys, base)
+    assert code == 1 and "email address in added text" in out
+
+
+@pytest.mark.parametrize("before", ["x\r", "x\rdiff --\n", "x\r@@\r\n"])
+def test_text_after_a_bare_carriage_return(repo, capsys, before):
+    base = git("rev-parse", "HEAD")
+    (repo / "a.md").write_bytes((before + BAD).encode())
+    commit("x")
+    assert run(capsys, base)[0] == 1
+
+
+@pytest.mark.parametrize(("resolution", "code"), [("+49 170 " + "1234567", 1), ("git@github.com:o/r.git", 0)])
+def test_text_added_while_resolving_a_merge(repo, capsys, resolution, code):
+    main_branch = git("branch", "--show-current")
+    git("checkout", "-q", "-b", "side")
+    (repo / "a.md").write_text("side\n")
+    commit("side")
+    git("checkout", "-q", main_branch)
+    (repo / "a.md").write_text("main\n")
+    commit("main")
+    subprocess.run(["git", "merge", "-q", "--no-commit", "side"], capture_output=True, check=False)
+    (repo / "a.md").write_text(resolution + "\n")
+    base = git("rev-parse", "HEAD")
+    commit("merge")
+    assert run(capsys, base)[0] == code
+
+
+def test_file_names_and_skipped_paths_do_not_count(repo, capsys):
+    base = git("rev-parse", "HEAD")
+    (repo / "getty@tty1.service").write_text("a")
+    (repo / "uv.lock").write_text(BAD)
+    for folder in ("vendor", "ui/vendor"):
+        (repo / folder).mkdir(parents=True)
+        (repo / folder / "a.txt").write_text(BAD)
+    commit("x")
+    assert run(capsys, base)[0] == 0
+
+
+def test_only_added_lines_count(repo, capsys):
+    (repo / "a.md").write_text(f"{BAD}\nkeep\n")
+    base = commit("old")
+    (repo / "a.md").write_text("keep\n")
+    commit("remove")
+    assert run(capsys, base)[0] == 0
+    (repo / "a.md").write_text(f"keep\n++ {BAD}\n")
+    commit("add a line that looks like a diff header")
+    assert run(capsys, base)[0] == 1
+
+
+def test_text_removed_again_is_still_found(repo, capsys):
+    base = git("rev-parse", "HEAD")
+    (repo / "a.md").write_text(PHONE)
+    commit("add")
+    (repo / "a.md").unlink()
+    commit("remove")
+    code, out = run(capsys, base)
+    assert code == 1 and "phone number in added text" in out
+
+
+def test_excluded_paths_and_old_commits_are_ignored(repo, capsys):
+    base = commit("old", BAD)
+    (repo / "tests").mkdir()
+    (repo / "tests" / "a.py").write_text(BAD)
+    commit("fixture")
+    assert run(capsys, base)[0] == 1
+    assert run(capsys, base, exclude="\ntests/\n")[0] == 0
+
+
+@pytest.mark.parametrize("base", ["", "0" * 40])
+def test_without_a_base_only_the_head_commit_counts(repo, capsys, base):
+    commit("old", BAD)
+    assert run(capsys, base)[0] == 1
+    commit("new")
+    assert run(capsys, base)[0] == 0
+
+
+def test_file_that_is_not_utf8(repo, capsys):
+    base = git("rev-parse", "HEAD")
+    Path("a.txt").write_bytes(b"caf\xe9 " + BAD.encode())
+    commit("latin-1")
+    assert run(capsys, base)[0] == 1
+
+
+def test_missing_base_fails_with_gits_reason(repo, capsys):
+    assert main({"BASE": "1" * 40, "HEAD": "HEAD"}) == 2
+    assert "contact-data: git" in capsys.readouterr().out
+
+
+def test_address_written_as_a_link():
+    assert findings("mailto:" + BAD.replace("@", "%40")) == {"email address"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["0049 170 " + "1234567", "0170/" + "1234567", "079 123 " + "45 67", "0151" + "12345678", "(415) 555-" + "0100"],
+)
+def test_phone_numbers(text):
+    assert findings(text) == {"phone number"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Co-authored-by: github-actions <github-actions@github.com>",
+        "uses: actions/checkout@v7.0.1",
+        "https://user:password@db.internal/x and root@localhost.localdomain and a@b.test",
+        "logo@2x.avif",
+        "+12 2026-12-27 10:00",
+        "2026-12-27T10:00:00+01:00",
+    ],
+)
+def test_text_that_only_looks_like_contact_data(text):
+    assert findings(text) == set()
+
+
+def test_a_real_github_com_address_counts():
+    assert findings("jane" + "@" + "github.com") == {"email address"}
