@@ -20,7 +20,7 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["actions/decide"]
+pythonpath = ["actions/decide", "actions/contact-data"]
 
 [tool.bumpversion]
 current_version = "0.1.5"
