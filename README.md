@@ -148,6 +148,44 @@ jobs:
     uses: qte77/.github/.github/workflows/dependency-review.yml@<SHA>  # v0.1.4
 ```
 
+### Contact data check
+
+`actions/contact-data/` fails a PR when one of its commits holds an email address or phone number: in
+the author or committer, the message or the added lines. It guards against accidents, not intent:
+noreply addresses, common GitHub bots, `git@` URLs, `example.org` addresses and local host names pass.
+The log says where, never what. It is an action, not a reusable
+workflow, because a called workflow can't bring its script along; it checks out the caller's repo
+itself, with full history, so give it its own job.
+
+```yaml
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  contact-data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: qte77/.github/actions/contact-data@<SHA>
+        with:
+          exclude: |
+            tests/
+```
+
+- `exclude` (optional): paths whose added lines are not checked, such as test files with made-up
+  addresses. Author, committer and message are always checked.
+- Never checked: `*.lock` files, `vendor/` folders and UTF-16 text. `package-lock.json` is.
+- Scraped or numeric data can look like a phone number: list such folders in `exclude` from the start.
+- Only new commits are checked, so old ones don't turn a repo red. A manual run checks the latest one,
+  and so does the first push of a new repo. After a force push to `main` the check stops with an error.
+- The push run on `main` reports what a PR can't show, such as the author address GitHub puts on a
+  merge commit. By then the commit is public.
+- Contributors who commit with their own address fail it too; making it required asks them for a
+  noreply address.
+
 ### Bump version (workflow_dispatch)
 
 The `bump-version.yml` reusable workflow runs `bump-my-version` on the caller's project, makes a signed commit via the GitHub API, pushes a bump branch, and opens a PR. It does **not** create tags or releases — pair it with `tag-release.yml` (fires on merge to main) and optionally `publish-release.yml` (manual dispatch) for the full bump→tag→release pipeline.
