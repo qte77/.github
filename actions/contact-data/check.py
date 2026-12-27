@@ -36,7 +36,7 @@ PHONE = re.compile(
 )
 SKIP = (":(exclude)*.lock", ":(exclude)vendor/*", ":(exclude)*/vendor/*")
 # Read every file as text: a .gitattributes in the pull request could otherwise hide one as binary.
-AS_TEXT = ("--text", "--no-textconv", "--no-ext-diff", "--no-color")
+AS_TEXT = ("--text", "--no-textconv", "--no-ext-diff", "--no-color", "--no-prefix")
 
 
 def findings(text: str) -> set[str]:
@@ -51,20 +51,23 @@ def _git(*args: str) -> str:
     return subprocess.run(["git", *args], check=True, capture_output=True).stdout.decode("utf-8", "replace")
 
 
-def added(diff: str) -> list[str]:
-    """Return the added lines of a diff, without the file names above each file's first @@ line.
+def added(diff: str) -> dict[str, list[str]]:
+    """Return the added lines of a diff per file. File names are not added text.
 
     A merge has one marker column per parent, and one @ more per parent in its @@@ line.
     """
-    lines, columns = [], 0
+    files: dict[str, list[str]] = {}
+    name, columns = "", 0
     for line in diff.split("\n"):
         if line.startswith("diff --"):
             columns = 0
         elif line.startswith("@@"):
             columns = len(line) - len(line.lstrip("@")) - 1
+        elif not columns and line.startswith("+++ "):
+            name = line[4:].rstrip("\t")  # git ends a name that has a space with a tab
         elif "+" in line[:columns]:
-            lines.append(line[columns:])
-    return lines
+            files.setdefault(name, []).append(line[columns:])
+    return files
 
 
 def scan(base: str, head: str, exclude: list[str]) -> tuple[int, list[str]]:
@@ -79,7 +82,10 @@ def scan(base: str, head: str, exclude: list[str]) -> tuple[int, list[str]]:
     for sha in shas:
         places = {"author or committer": _git("show", "-s", "--format=%an%n%ae%n%cn%n%ce", sha).split("\n")}
         places["message"] = _git("show", "-s", "--format=%B", sha).split("\n")
-        places["added text"] = added(_git("show", "--format=", "--unified=0", *AS_TEXT, sha, "--", ".", *paths))
+        diff = _git("show", "--format=", "--unified=0", *AS_TEXT, sha, "--", ".", *paths)
+        for name, lines in added(diff).items():
+            shown = "a file whose name holds contact data" if findings(name) else name
+            places.setdefault(f"added text of {shown}", []).extend(lines)
         for place, lines in places.items():
             kinds = {kind for line in lines for kind in findings(line)}
             found += [f"commit {sha}: {kind} in {place}" for kind in sorted(kinds)]

@@ -98,6 +98,24 @@ def test_text_added_while_resolving_a_merge(repo, capsys, resolution, code):
     assert run(capsys, base)[0] == code
 
 
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("docs/a b.md", "docs/a b.md"),
+        ("a\n::error::x.md", '"a\\n::error::x.md"'),  # one line, so it can't start a workflow command
+        (BAD + ".md", "a file whose name holds contact data"),
+    ],
+)
+def test_the_file_is_named(repo, capsys, name, shown):
+    base = git("rev-parse", "HEAD")
+    (repo / "docs").mkdir()
+    (repo / "clean.md").write_text("a")
+    (repo / name).write_text(BAD)
+    commit("x")
+    code, out = run(capsys, base)
+    assert code == 1 and f"email address in added text of {shown}\n" in out and "clean.md" not in out
+
+
 def test_file_names_and_skipped_paths_do_not_count(repo, capsys):
     base = git("rev-parse", "HEAD")
     (repo / "getty@tty1.service").write_text("a")
