@@ -19,6 +19,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./actions/contact-data
+        with:
+          exclude: tests/
 
   test:
     name: Test (contact data)
