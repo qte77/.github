@@ -27,7 +27,7 @@ args = sys.argv[1:]
 stdin = sys.stdin.read() if "--body-file" in args else ""
 with (root / "calls.jsonl").open("a", encoding="utf-8") as log:
     log.write(json.dumps({{"args": args, "stdin": stdin}}) + "\\n")
-reply = root / f"{{args[0]}}-{{args[1]}}.json"
+reply = root / ("api.json" if args[0] == "api" else f"{{args[0]}}-{{args[1]}}.json")
 print(reply.read_text() if reply.exists() else "[]")
 """
 
@@ -74,7 +74,7 @@ def post(tmp_path, issues=(), labels=("agent-blocked",), title=TITLE, body="the 
     gh.write_text(FAKE_GH.format(python=sys.executable), encoding="utf-8")
     gh.chmod(0o755)
     (tmp_path / "label-list.json").write_text(json.dumps([{"name": name} for name in labels]))
-    (tmp_path / "issue-list.json").write_text(json.dumps(list(issues)))
+    (tmp_path / "api.json").write_text(json.dumps([[], list(issues)]))  # two pages, as with --slurp
     env = {
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         "FAKE_GH_DIR": str(tmp_path),
@@ -88,7 +88,7 @@ def post(tmp_path, issues=(), labels=("agent-blocked",), title=TITLE, body="the 
 
 
 def writes(calls):
-    return [call for call in calls if call["args"][1] != "list"]
+    return [call for call in calls if call["args"][0] != "api" and call["args"][1] != "list"]
 
 
 def test_note_becomes_a_fixed_title_and_a_fenced_body(tmp_path):
@@ -209,9 +209,16 @@ def test_open_issue_with_the_same_title_gets_a_comment(tmp_path):
     result, calls = post(tmp_path, issues=[{"number": 9, "title": TITLE}, {"number": 7, "title": TITLE}])
     assert result.returncode == 0, result.stdout + result.stderr
     assert writes(calls) == [{"args": ["issue", "comment", "7", "--body-file", "-"], "stdin": "the body"}]
-    listing = next(call["args"] for call in calls if call["args"][:2] == ["issue", "list"])
-    assert listing[listing.index("--label") + 1] == "agent-blocked"
-    assert listing[listing.index("--state") + 1] == "open"
+    listing = next(call["args"] for call in calls if call["args"][0] == "api")
+    # The REST list, not `gh issue list --label`: that one searches, and the index lags behind a new issue.
+    endpoint = "repos/{owner}/{repo}/issues?state=open&labels=agent-blocked&per_page=100"
+    assert listing == ["api", "--paginate", "--slurp", endpoint]
+
+
+def test_pull_request_with_the_same_title_is_ignored(tmp_path):
+    result, calls = post(tmp_path, issues=[{"number": 4, "title": TITLE, "pull_request": {}}])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert writes(calls)[0]["args"][:2] == ["issue", "create"]
 
 
 def test_missing_label_fails_without_writing(tmp_path):

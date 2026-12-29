@@ -186,11 +186,15 @@ jobs:
           if LABEL not in [label["name"] for label in labels]:
               fail(f"label '{LABEL}' does not exist in this repo; create it once, then re-run; nothing posted")
 
-          # Listed and compared here: issue search matches loosely and its index lags.
-          found = json.loads(
-              gh("issue", "list", "--label", LABEL, "--state", "open", "--limit", "1000", "--json", "number,title")
+          # REST list, compared here: `gh issue list --label` searches, and the index lags behind a new issue.
+          endpoint = f"repos/{{owner}}/{{repo}}/issues?state=open&labels={LABEL}&per_page=100"  # gh fills owner, repo
+          pages = json.loads(gh("api", "--paginate", "--slurp", endpoint))
+          numbers = sorted(
+              issue["number"]
+              for page in pages
+              for issue in page
+              if issue["title"] == title and "pull_request" not in issue
           )
-          numbers = sorted(issue["number"] for issue in found if issue["title"] == title)
           if numbers:
               gh("issue", "comment", str(numbers[0]), "--body-file", "-", stdin=body)
               print(f"agent-blocked: commented on issue {numbers[0]}")
