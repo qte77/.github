@@ -195,7 +195,32 @@ def test_address_written_as_a_link():
 
 @pytest.mark.parametrize(
     "text",
-    ["0049 170 " + "1234567", "0170/" + "1234567", "079 123 " + "45 67", "0151" + "12345678", "(415) 555-" + "0100"],
+    [
+        "0049 170 " + "1234567",
+        "0170/" + "1234567",
+        "079 123 " + "45 67",
+        "0151" + "12345678",
+        "(415) 555-" + "0100",
+        # a leading zero, in groups or without gaps
+        "079" + "0000000",
+        "079/000" + " 00 00",
+        "079.000" + ".00.00",
+        "079-000" + "-00-00",
+        "079'000" + "'00'00",
+        "01 23 45 " + "67 89",
+        "020 7946 " + "0000",
+        # an area code in brackets
+        "(044) 000 " + "00 00",
+        "(0121) 000 " + "0000",
+        "(22) 000 " + "00 00",
+        # no zero and no bracket, but a word for phone before it
+        "Tel. 612 34 " + "56 78",
+        "phone: 21 234 " + "5678",
+        "Tel\u00e9fono: 912 " + "345 678",
+        "mobile_number = '512 " + "345 678'",
+        '"home_phone": "415' + '5550100"',
+        "Handy Nr. 32 12 " + "34 56",
+    ],
 )
 def test_phone_numbers(text):
     assert findings(text) == {"phone number"}
@@ -210,6 +235,15 @@ def test_phone_numbers(text):
         "logo@2x.avif",
         "+12 2026-12-27 10:00",
         "2026-12-27T10:00:00+01:00",
+        "see plans 013/014/015 and minutes 05/15/25/35/45",
+        "0123456789",
+        "BITMAP: 0110011001,01100110011",
+        "from 01.02.2026 to 03.04.2026, 01.02.2026 10:30",
+        "0.0123456789 and v0.10.20.30",
+        "601 123 456 rows",
+        "mobile 2026-12-29, mobile 29.12.2026, mobile: 320/375/414",
+        "https://host.test/on-your-phone/123456789",
+        "microphone 1234567, automobile 1234567",
     ],
 )
 def test_text_that_only_looks_like_contact_data(text):
