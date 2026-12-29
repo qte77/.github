@@ -178,7 +178,10 @@ jobs:
 
 - `exclude` (optional): paths whose added lines are not checked, such as test files with made-up
   addresses. Author, committer and message are always checked.
-- Never checked: `*.lock` files, `vendor/` folders, UTF-16 text, and text added while resolving a merge
+- Phone numbers are found with any country code, in the common European forms with a leading zero, with an
+  area code in brackets, and in the usual US forms. Numbers without any of these (as in Spain, Poland or
+  Denmark) are found only right after a word such as "Tel", "phone" or "mobile". Rarer spacings are missed.
+- Never checked: file names, branch names, the text of issues, pull requests and comments, `*.lock` files, `vendor/` folders, UTF-16 text, and text added while resolving a merge
   in a file git treats as binary. `package-lock.json` is checked.
 - Scraped or numeric data can look like a phone number: list such folders in `exclude` from the start.
 - Only new commits are checked, so old ones don't turn a repo red. A manual run checks the latest one,
