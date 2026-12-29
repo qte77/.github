@@ -34,8 +34,8 @@ def commit(message, author=OK, committer=OK, name="j"):
     return git("rev-parse", "HEAD")
 
 
-def run(capsys, base, exclude=""):
-    code = main({"BASE": base, "HEAD": "HEAD", "EXCLUDE": exclude})
+def run(capsys, base, exclude="", branch=""):
+    code = main({"BASE": base, "HEAD": "HEAD", "EXCLUDE": exclude, "BRANCH": branch})
     out = capsys.readouterr().out
     assert BAD not in out and PHONE not in out
     return code, out
@@ -112,6 +112,7 @@ HIDDEN = "a file whose name is not shown"
         (BAD.replace("corp", "c\u00f6rp") + ".txt", HIDDEN),  # git writes the name with escapes
         ("docs/0170 " + "1234567.txt", HIDDEN),
         ("cv_0170_" + "1234567_x.txt", HIDDEN),
+        ("mobile_" + "1234567.md", HIDDEN),
         (PHONE.replace(" ", "\u00a0") + ".txt", HIDDEN),
         ("a\n::error::x.md", HIDDEN),  # workflow commands
         ("##[error]x.md", HIDDEN),
@@ -125,12 +126,95 @@ def test_the_file_is_named_only_when_that_is_harmless(repo, capsys, name, shown)
     commit("x")
     code, out = run(capsys, base)
     found = [line.split(": ", 2)[2] for line in out.splitlines() if ": commit " in line]
-    assert code == 1 and found == [f"email address in added text of {shown}"]
+    assert code == 1 and f"email address in added text of {shown}" in found
 
 
-def test_file_names_and_skipped_paths_do_not_count(repo, capsys):
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [
+        (BAD, "email address"),
+        (BAD + ".txt", "email address"),
+        (BAD + ".pdf", "email address"),
+        (BAD + "/a.md", "email address"),
+        ("cv_" + BAD + "_x.md", "email address"),
+        (BAD.replace("corp", "c\u00f6rp") + ".txt", "email address"),  # git writes the name with escapes
+        ("docs/0170 " + "1234567.txt", "phone number"),
+        ("cv_0170_" + "1234567_x.txt", "phone number"),
+        (PHONE + ".txt", "phone number"),
+        (PHONE.replace(" ", "."), "phone number"),
+        ("mobile_" + "1234567.md", "phone number"),
+        ("+49_170_" + "20261229.txt", "phone number"),  # the end only looks like a date
+        ("jane" + "@" + "corp-mail.io/a.md", "email address"),
+    ],
+)
+def test_contact_data_in_a_file_name(repo, capsys, name, kind):
     base = git("rev-parse", "HEAD")
-    (repo / "getty@tty1.service").write_text("a")
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_text("a")
+    commit("x")
+    code, out = run(capsys, base)
+    found = [line.split(": ", 2)[2] for line in out.splitlines() if ": commit " in line]
+    assert code == 1 and found == [f"{kind} in a file name"]
+    assert run(capsys, base, exclude="*")[0] == 0
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "getty@tty1.service",
+        "logo@2x.png",
+        "left-pad@1.2.3.md",
+        "notes@v2.md",
+        "docs/20261227_235959_a_1.md",
+        "docs/2026-12-27-10-11-12.md",
+        "IMG_20261227_101112.jpg",
+        "mobile_20261229.png",
+        "fax_20261229",
+        "handy_2026_12_29.md",
+    ],
+)
+def test_harmless_file_names(repo, capsys, name):
+    base = git("rev-parse", "HEAD")
+    (repo / "docs").mkdir()
+    (repo / name).write_text("a")
+    commit("x")
+    assert run(capsys, base)[0] == 0
+
+
+def test_only_new_file_names_count(repo, capsys):
+    (repo / (BAD + ".txt")).write_text("a\nb\nc\n")
+    base = commit("old")
+    (repo / (BAD + ".txt")).write_text("a\nb\nc\nd\n")
+    commit("change")
+    assert run(capsys, base)[0] == 0
+    (repo / (BAD + ".txt")).rename(repo / "a.txt")
+    base = commit("rename away")
+    assert run(capsys, f"{base}~1")[0] == 0
+    (repo / "a.txt").rename(repo / (BAD + ".md"))
+    commit("rename back")
+    assert run(capsys, base)[0] == 1
+
+
+@pytest.mark.parametrize(
+    ("branch", "code"),
+    [
+        ("fix/" + BAD, 1),
+        ("0170_" + "1234567", 1),
+        ("dependabot/npm_and_yarn/a-1.2.3", 0),
+        ("mobile_2026_12_29", 0),
+        ("main", 0),
+        ("", 0),
+    ],
+)
+def test_branch_name(repo, capsys, branch, code):
+    base = git("rev-parse", "HEAD")
+    commit("x")
+    got, out = run(capsys, base, branch=branch)
+    assert got == code and ("in the branch name" in out) == bool(code)
+
+
+def test_skipped_paths_do_not_count(repo, capsys):
+    base = git("rev-parse", "HEAD")
     (repo / "uv.lock").write_text(BAD)
     for folder in ("vendor", "ui/vendor"):
         (repo / folder).mkdir(parents=True)

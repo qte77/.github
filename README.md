@@ -151,7 +151,8 @@ jobs:
 ### Contact data check
 
 `actions/contact-data/` fails a PR when one of its commits holds an email address or phone number: in
-the author or committer, the message or the added lines. It guards against accidents, not intent:
+the author or committer, the message, the added lines or the name of a new file, or when its branch
+name holds one. It guards against accidents, not intent:
 noreply addresses, common GitHub bots, `git@` URLs, `example.org` addresses and local host names pass.
 The log names the commit and the file, never the text;
 an unusual file name is left out too. It is an action, not a reusable
@@ -176,12 +177,14 @@ jobs:
             tests/
 ```
 
-- `exclude` (optional): paths whose added lines are not checked, such as test files with made-up
-  addresses. Author, committer and message are always checked.
+- `exclude` (optional): paths whose added lines and file names are not checked, such as test files with
+  made-up addresses. Author, committer, message and branch name are always checked.
 - Phone numbers are found with any country code, in the common European forms with a leading zero, with an
   area code in brackets, and in the usual US forms. Numbers without any of these (as in Spain, Poland or
   Denmark) are found only right after a word such as "Tel", "phone" or "mobile". Rarer spacings are missed.
-- Never checked: file names, branch names, the text of issues, pull requests and comments, `*.lock` files, `vendor/` folders, UTF-16 text, and text added while resolving a merge
+- A new commit can't fix a finding in the branch name: open the PR again from a branch with another name.
+  GitHub itself prints the branch name in the job log.
+- Never checked: tag names, the text of issues, pull requests and comments, `*.lock` files, `vendor/` folders, UTF-16 text, and text added while resolving a merge
   in a file git treats as binary. `package-lock.json` is checked.
 - Scraped or numeric data can look like a phone number: list such folders in `exclude` from the start.
 - Only new commits are checked, so old ones don't turn a repo red. A manual run checks the latest one,
