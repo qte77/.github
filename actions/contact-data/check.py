@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Find email addresses and phone numbers in new commits: author, committer, message, added lines.
+"""Find email addresses and phone numbers in new commits: author, committer, message, added lines, file names.
 
-Reads BASE, HEAD and EXCLUDE from the environment and checks the repo in the working directory.
+Reads BASE, HEAD, EXCLUDE and BRANCH from the environment and checks the repo in the working directory.
 Standard library only. Messages say where the text is, never what it is: CI logs are public.
 """
 
@@ -54,6 +54,8 @@ PHONE = re.compile(
 # plain characters, and no nine digits without a letter between them, except a leading date and time.
 PLAIN_NAME = re.compile(r"(?!.*(?:\d[^A-Za-z\d]*){9})[\w./ ()\[\]-]+", re.ASCII)
 STAMP = re.compile(r"(?:^|(?<=/))20\d\d-?[01]\d-?[0-3]\d[_-][0-2]\d[0-5]\d(?:[0-5]\d)?[_-](?=[a-z])", re.ASCII)
+# After an @ in a name, .md or .service is a file extension: the last part counts only when it is one of these.
+DOMAIN_END = re.compile(r".+\.(?:com|org|net|io|co|dev|eu|uk|us|de|at|ch|fr|it|es|nl)", re.IGNORECASE)
 SKIP = (":(exclude)*.lock", ":(exclude)vendor/*", ":(exclude)*/vendor/*")
 # Read every file as text: a .gitattributes in the pull request could otherwise hide one as binary.
 AS_TEXT = ("--text", "--no-textconv", "--no-ext-diff", "--no-color", "--no-prefix")
@@ -66,13 +68,23 @@ def findings(text: str) -> set[str]:
     return ({"email address"} if mail else set()) | ({"phone number"} if PHONE.search(text) else set())
 
 
+def name_findings(name: str) -> set[str]:
+    """Return the kinds of contact data in a file or branch name."""
+    kinds: set[str] = set()
+    for part in name.split("/"):
+        stem = part if DOMAIN_END.fullmatch(part) else part.rpartition(".")[0] or part
+        kinds |= findings(stem) | findings(stem.replace("_", " "))
+        kinds |= findings(part.replace("_", " ")) & {"phone number"}  # 0170.12... has no file extension
+    return kinds
+
+
 def _git(*args: str) -> str:
     # Decoded here, because text mode would turn a bare carriage return in a file into a new diff line.
     return subprocess.run(["git", *args], check=True, capture_output=True).stdout.decode("utf-8", "replace")
 
 
 def added(diff: str) -> dict[str, list[str]]:
-    """Return the added lines of a diff per file. File names are not added text.
+    """Return the added lines of a diff per file.
 
     A merge has one marker column per parent, and one @ more per parent in its @@@ line.
     """
@@ -109,6 +121,9 @@ def scan(base: str, head: str, exclude: list[str]) -> tuple[int, list[str]]:
         for place, lines in places.items():
             kinds = {kind for line in lines for kind in findings(line)}
             found += [f"commit {sha}: {kind} in {place}" for kind in sorted(kinds)]
+        new = _git("show", "--format=", "--name-only", "-z", "--no-renames", "--diff-filter=A", sha, "--", ".", *paths)
+        kinds = {kind for name in new.split("\0") for kind in name_findings(name)}
+        found += [f"commit {sha}: {kind} in a file name" for kind in sorted(kinds)]
     return len(shas), found
 
 
@@ -120,6 +135,7 @@ def main(env: Mapping[str, str]) -> int:
     except subprocess.CalledProcessError as error:  # for example the old tip after a force push
         print(f"contact-data: git {error.cmd[1]} failed: {error.stderr.decode('utf-8', 'replace').strip()}")
         return 2
+    found += [f"{kind} in the branch name" for kind in sorted(name_findings(env.get("BRANCH", "")))]
     print(f"contact-data: {count} commit(s) checked")
     for line in found:
         print(f"contact-data: {line}")
