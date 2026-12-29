@@ -112,6 +112,7 @@ HIDDEN = "a file whose name is not shown"
         (BAD.replace("corp", "c\u00f6rp") + ".txt", HIDDEN),  # git writes the name with escapes
         ("docs/0170 " + "1234567.txt", HIDDEN),
         ("cv_0170_" + "1234567_x.txt", HIDDEN),
+        ("mobile_" + "1234567.md", HIDDEN),
         (PHONE.replace(" ", "\u00a0") + ".txt", HIDDEN),
         ("a\n::error::x.md", HIDDEN),  # workflow commands
         ("##[error]x.md", HIDDEN),
@@ -141,6 +142,8 @@ def test_the_file_is_named_only_when_that_is_harmless(repo, capsys, name, shown)
         ("cv_0170_" + "1234567_x.txt", "phone number"),
         (PHONE + ".txt", "phone number"),
         (PHONE.replace(" ", "."), "phone number"),
+        ("mobile_" + "1234567.md", "phone number"),
+        ("+49_170_" + "20261229.txt", "phone number"),  # the end only looks like a date
         ("jane" + "@" + "corp-mail.io/a.md", "email address"),
     ],
 )
@@ -165,6 +168,9 @@ def test_contact_data_in_a_file_name(repo, capsys, name, kind):
         "docs/20261227_235959_a_1.md",
         "docs/2026-12-27-10-11-12.md",
         "IMG_20261227_101112.jpg",
+        "mobile_20261229.png",
+        "fax_20261229",
+        "handy_2026_12_29.md",
     ],
 )
 def test_harmless_file_names(repo, capsys, name):
@@ -191,7 +197,14 @@ def test_only_new_file_names_count(repo, capsys):
 
 @pytest.mark.parametrize(
     ("branch", "code"),
-    [("fix/" + BAD, 1), ("0170_" + "1234567", 1), ("dependabot/npm_and_yarn/a-1.2.3", 0), ("main", 0), ("", 0)],
+    [
+        ("fix/" + BAD, 1),
+        ("0170_" + "1234567", 1),
+        ("dependabot/npm_and_yarn/a-1.2.3", 0),
+        ("mobile_2026_12_29", 0),
+        ("main", 0),
+        ("", 0),
+    ],
 )
 def test_branch_name(repo, capsys, branch, code):
     base = git("rev-parse", "HEAD")

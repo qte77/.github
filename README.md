@@ -183,6 +183,7 @@ jobs:
   area code in brackets, and in the usual US forms. Numbers without any of these (as in Spain, Poland or
   Denmark) are found only right after a word such as "Tel", "phone" or "mobile". Rarer spacings are missed.
 - A new commit can't fix a finding in the branch name: open the PR again from a branch with another name.
+  GitHub itself prints the branch name in the job log.
 - Never checked: tag names, the text of issues, pull requests and comments, `*.lock` files, `vendor/` folders, UTF-16 text, and text added while resolving a merge
   in a file git treats as binary. `package-lock.json` is checked.
 - Scraped or numeric data can look like a phone number: list such folders in `exclude` from the start.

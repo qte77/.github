@@ -56,6 +56,8 @@ PLAIN_NAME = re.compile(r"(?!.*(?:\d[^A-Za-z\d]*){9})[\w./ ()\[\]-]+", re.ASCII)
 STAMP = re.compile(r"(?:^|(?<=/))20\d\d-?[01]\d-?[0-3]\d[_-][0-2]\d[0-5]\d(?:[0-5]\d)?[_-](?=[a-z])", re.ASCII)
 # After an @ in a name, .md or .service is a file extension: the last part counts only when it is one of these.
 DOMAIN_END = re.compile(r".+\.(?:com|org|net|io|co|dev|eu|uk|us|de|at|ch|fr|it|es|nl)", re.IGNORECASE)
+# A date in a name, but not the last digits of a phone number.
+NAME_DATE = re.compile(r"(?<!\d)(?<!\d[ _.-])20\d\d([ _.-]?)(?:0[1-9]|1[0-2])\1(?:0[1-9]|[12]\d|3[01])(?!\d)", re.ASCII)
 SKIP = (":(exclude)*.lock", ":(exclude)vendor/*", ":(exclude)*/vendor/*")
 # Read every file as text: a .gitattributes in the pull request could otherwise hide one as binary.
 AS_TEXT = ("--text", "--no-textconv", "--no-ext-diff", "--no-color", "--no-prefix")
@@ -73,8 +75,9 @@ def name_findings(name: str) -> set[str]:
     kinds: set[str] = set()
     for part in name.split("/"):
         stem = part if DOMAIN_END.fullmatch(part) else part.rpartition(".")[0] or part
-        kinds |= findings(stem) | findings(stem.replace("_", " "))
-        kinds |= findings(part.replace("_", " ")) & {"phone number"}  # 0170.12... has no file extension
+        kinds |= findings(stem) & {"email address"}
+        for text in (stem, part):  # 0170.12... has no file extension
+            kinds |= findings(NAME_DATE.sub("x", text).replace("_", " ")) & {"phone number"}
     return kinds
 
 
@@ -116,7 +119,8 @@ def scan(base: str, head: str, exclude: list[str]) -> tuple[int, list[str]]:
         places["message"] = _git("show", "-s", "--format=%B", sha).split("\n")
         diff = _git("show", "--format=", "--unified=0", *AS_TEXT, sha, "--", ".", *paths)
         for name, lines in added(diff).items():
-            shown = name if PLAIN_NAME.fullmatch(STAMP.sub("", name)) else "a file whose name is not shown"
+            plain = PLAIN_NAME.fullmatch(STAMP.sub("", name)) and not name_findings(name)
+            shown = name if plain else "a file whose name is not shown"
             places.setdefault(f"added text of {shown}", []).extend(lines)
         for place, lines in places.items():
             kinds = {kind for line in lines for kind in findings(line)}
