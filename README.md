@@ -43,6 +43,7 @@ Workflows downstream `qte77/*` repos can call directly. Configs (`.markdownlint.
 | `.github/workflows/lint-actions.yml` | Workflow lint + security scan (actionlint + yamllint + zizmor) |
 | `.github/workflows/ci-python.yml` | Lint (ruff) + test (pytest) a uv project against its committed `uv.lock` |
 | `.github/workflows/dependency-review.yml` | On `pull_request`, fail a PR that adds a vulnerable dependency (`uv.lock` included; the action's default scopes) or, optionally, one with a licence off the allow-list |
+| `.github/workflows/agent-blocked-issue.yml` | Open or update one issue per blocker from a blocked agent's note ([usage](#agent-blocked-issue)) |
 | `.github/workflows/bump-version.yml` | Version bump → signed commit → PR (via `bump-my-version`) |
 | `.github/workflows/tag-release.yml` | Detect version bump in a file, create annotated git tag |
 | `.github/workflows/publish-release.yml` | Create GitHub Release from a changelog block |
@@ -193,6 +194,72 @@ jobs:
   merge commit. By then the commit is public.
 - Contributors who commit with their own address fail it too; making it required asks them for a
   noreply address.
+
+### Agent blocked issue
+
+`agent-blocked-issue.yml` lets a non-interactive agent run escalate without a token that can write issues.
+The agent writes `blocked-note.md` and stops, its job uploads that file as an artifact, and the workflow
+opens one issue titled `Agent blocked: <blocker_key>` in the caller's repo, or comments on the open one
+with that title.
+
+| Input or secret | Required | Default | Purpose |
+|---|---|---|---|
+| `blocker_key` | yes | | Stable key, `^[a-z0-9-]{1,64}$`. Set it in the workflow, never from agent output: it is shown in logs |
+| `note_artifact` | no | `blocked-note` | Name of the artifact that holds `blocked-note.md` |
+| `private_names` (secret) | yes | | Names that must never be posted, one per line (commas are not separators). List bare repo names, not only `owner/name` |
+
+```yaml
+permissions: {}
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      blocked: ${{ steps.note.outputs.blocked }}
+    steps:
+      # Run the agent here. When it is blocked, it writes blocked-note.md.
+      - id: note
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -s blocked-note.md ] && [ ! -L blocked-note.md ]; then
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: ${{ !cancelled() && steps.note.outputs.blocked == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: blocked-note
+          path: blocked-note.md
+          retention-days: 1
+
+  escalate:
+    needs: agent
+    if: ${{ !cancelled() && needs.agent.outputs.blocked == 'true' }}
+    permissions:
+      contents: read
+      issues: write
+    uses: qte77/.github/.github/workflows/agent-blocked-issue.yml@<SHA>
+    with:
+      blocker_key: <blocker-key>
+    secrets:
+      private_names: ${{ secrets.PRIVATE_NAMES }}
+```
+
+**Warning:** on a public repo the note artifact is public until it expires, also when the scan blocks the
+post. Keep secrets and private names out of the note, and keep its retention short.
+
+- The calling job must grant `contents: read` and `issues: write`. Inside the workflow only the last job
+  can write issues, and it gets the note only after the scan.
+- Create the label `agent-blocked` in the caller repo once. The run fails without it and creates no label.
+- The scan covers only the listed names, so the caller's agent job must keep tokens and secrets out of
+  the note. It is a literal, case-insensitive match: a disguised or misspelled name passes.
+- An unset or empty `private_names`, a listed name in the title or note, a bad key, or a missing, empty
+  or oversized (over 1 MB) note fails the run and posts nothing. Runs that get no secrets, such as
+  those for fork PRs, fail this way too.
+- The posted body is at most 4000 characters, inside a code block, with mentions and issue references
+  broken by zero-width spaces.
+- Runs with the same key post one at a time. GitHub keeps only the newest waiting run, so an older
+  waiting one is cancelled.
 
 ### Bump version (workflow_dispatch)
 

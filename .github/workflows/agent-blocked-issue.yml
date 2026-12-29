@@ -1,0 +1,209 @@
+---
+# Reusable: turn the note of a blocked agent run into one open issue per blocker
+# in the caller's repo. The agent writes `blocked-note.md`, the caller's agent job
+# uploads it as an artifact, and only the last job here can write issues.
+#
+# The scripts are inline because a called workflow can't bring files along;
+# tests/agent-blocked-issue/ reads them from this file.
+#
+# CALLER PERMISSIONS REQUIRED (on the calling job):
+#   permissions:
+#     contents: read
+#     issues: write
+#
+# See README "Agent blocked issue".
+name: Agent Blocked Issue
+
+on:
+  workflow_call:
+    inputs:
+      blocker_key:
+        description: "Stable key of the blocker, ^[a-z0-9-]{1,64}$; one open issue per key"
+        required: true
+        type: string
+      note_artifact:
+        description: "Name of this run's artifact that holds blocked-note.md"
+        required: false
+        type: string
+        default: "blocked-note"
+    secrets:
+      private_names:
+        description: "Names that must never be posted, one per line; empty or unset fails the run"
+        required: true
+
+permissions: {}
+
+jobs:
+  prepare:
+    name: Sanitise and scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      title: ${{ steps.note.outputs.title }}
+      body: ${{ steps.note.outputs.body }}
+    steps:
+      - name: Download the note
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ inputs.note_artifact }}
+          path: ${{ runner.temp }}/agent-note
+
+      - name: Sanitise and scan the note
+        id: note
+        env:
+          NOTE_DIR: ${{ runner.temp }}/agent-note
+          BLOCKER_KEY: ${{ inputs.blocker_key }}
+          PRIVATE_NAMES: ${{ secrets.private_names }}
+          RUN_ID: ${{ github.run_id }}
+        shell: python3 -I {0}
+        run: |
+          # The note is untrusted. Never print it, and never print a listed name: CI logs may be public.
+          import json
+          import os
+          import pathlib
+          import re
+          import sys
+          import unicodedata
+
+          LIMIT = 4000
+          MARKER = "\n[truncated]"
+          # Dashes that look like "-", which NFKC leaves or maps to another dash.
+          DASHES = dict.fromkeys([*range(0x2010, 0x2016), 0x2212, 0xFE58, 0xFE63, 0xFF0D], "-")
+          # Characters that render as nothing and could split a name.
+          INVISIBLE = re.compile("[\u034f\u115f\u1160\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]")
+
+
+          def fail(reason):
+              print(f"::error::agent-blocked: {reason}; nothing posted")
+              sys.exit(1)
+
+
+          def visible(text):
+              text = INVISIBLE.sub("", text.replace("\r\n", "\n").replace("\r", "\n"))
+              return "".join(c for c in text if c in "\n\t" or unicodedata.category(c)[0] != "C")
+
+
+          def folded(text):
+              return unicodedata.normalize("NFKC", visible(text)).casefold().translate(DASHES)
+
+
+          def scan(*texts):
+              if any(name in folded(text) for name in names for text in texts):
+                  fail("a listed private name is in the title or the note")
+
+
+          def neutralise(text):
+              text = text.replace("@", "@\u200b")  # mentions
+              text = re.sub(r"#(?=\d)", "#\u200b", text)  # #1 and owner/repo#1, so no closing keyword applies
+              text = re.sub(r"(?i)\b(gh-)(?=\d)", "\\1\u200b", text)
+              text = re.sub(r"(?i)/(issues|pull|pulls|discussions)/(?=\d)", "/\\1/\u200b", text)
+              text = text.replace("<!--", "<\u200b!--")
+              return re.sub(r"~(?=~)", "~\u200b", text)  # the note can't end its code fence
+
+
+          lines = os.environ.get("PRIVATE_NAMES", "").splitlines()  # any line break, also a lone \r
+          names = [name for name in (folded(line).strip() for line in lines) if name]
+          if not names:
+              fail("the private_names secret is empty or missing")
+
+          key = os.environ.get("BLOCKER_KEY", "")
+          if not re.fullmatch(r"[a-z0-9-]{1,64}", key):
+              fail("blocker_key must match ^[a-z0-9-]{1,64}$")
+          title = f"Agent blocked: {key}"
+
+          path = pathlib.Path(os.environ["NOTE_DIR"]) / "blocked-note.md"
+          if path.is_symlink() or not path.is_file():
+              fail("the artifact has no regular file blocked-note.md")
+          if path.stat().st_size > 1_000_000:
+              fail("blocked-note.md is larger than 1 MB")
+          note = visible(path.read_bytes().decode("utf-8", "replace")).strip()
+          if not note:
+              fail("blocked-note.md is empty")
+          scan(title, note)  # the whole note, so the cap can't cut a name in half and post the rest
+
+          # In a code block GitHub links no mention or reference and loads no image.
+          head = (
+              f"A non-interactive agent run is blocked (workflow run {int(os.environ['RUN_ID'])}). "
+              "The note below is unverified agent output.\n\n~~~text\n"
+          )
+          tail = "\n~~~"
+          note = neutralise(note)
+          room = LIMIT - len(head) - len(tail)
+          if len(note) > room:
+              note = note[: room - len(MARKER)] + MARKER
+          body = head + note + tail
+          scan(title, body)
+
+          # One JSON line each, so the note can't add or overwrite an output.
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"title={json.dumps(title)}\nbody={json.dumps(body)}\n")
+
+  post:
+    name: Open or update the issue
+    needs: prepare
+    runs-on: ubuntu-latest
+    # Two runs hitting the same blocker at once must not both create an issue.
+    concurrency:
+      group: agent-blocked-issue-${{ inputs.blocker_key }}
+      cancel-in-progress: false
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          TITLE_JSON: ${{ needs.prepare.outputs.title }}
+          BODY_JSON: ${{ needs.prepare.outputs.body }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: python3 -I {0}
+        run: |
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          LABEL = "agent-blocked"
+
+
+          def fail(reason):
+              print(f"::error::agent-blocked: {reason}")
+              sys.exit(1)
+
+
+          def gh(*args, stdin=None):
+              result = subprocess.run(["gh", *args], input=stdin, capture_output=True, text=True)
+              if result.returncode:
+                  fail(f"gh {args[0]} {args[1]} failed: {result.stderr.strip()}")
+              return result.stdout
+
+
+          # Empty when the runner withheld an output, for example one that looks like it holds a secret.
+          if not os.environ.get("TITLE_JSON") or not os.environ.get("BODY_JSON"):
+              fail("no title or body from the first job; nothing posted")
+          title = json.loads(os.environ["TITLE_JSON"])
+          body = json.loads(os.environ["BODY_JSON"])
+          # The first job's limits, checked again by the job that can write.
+          if not re.fullmatch(r"Agent blocked: [a-z0-9-]{1,64}", title) or len(body) > 4000:
+              fail("title or body from the first job is out of bounds; nothing posted")
+
+          labels = json.loads(gh("label", "list", "--search", LABEL, "--limit", "100", "--json", "name"))
+          if LABEL not in [label["name"] for label in labels]:
+              fail(f"label '{LABEL}' does not exist in this repo; create it once, then re-run; nothing posted")
+
+          # REST list, compared here: `gh issue list --label` searches, and the index lags behind a new issue.
+          endpoint = f"repos/{{owner}}/{{repo}}/issues?state=open&labels={LABEL}&per_page=100"  # gh fills owner, repo
+          pages = json.loads(gh("api", "--paginate", "--slurp", endpoint))
+          numbers = sorted(
+              issue["number"]
+              for page in pages
+              for issue in page
+              if issue["title"] == title and "pull_request" not in issue
+          )
+          if numbers:
+              gh("issue", "comment", str(numbers[0]), "--body-file", "-", stdin=body)
+              print(f"agent-blocked: commented on issue {numbers[0]}")
+          else:
+              gh("issue", "create", "--title", title, "--label", LABEL, "--body-file", "-", stdin=body)
+              print("agent-blocked: opened a new issue")
