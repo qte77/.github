@@ -1,5 +1,6 @@
 """actions/contact-data/check.py on small real repos. Contact data is put together here so no file holds it."""
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -34,8 +35,9 @@ def commit(message, author=OK, committer=OK, name="j"):
     return git("rev-parse", "HEAD")
 
 
-def run(capsys, base, exclude="", branch=""):
-    code = main({"BASE": base, "HEAD": "HEAD", "EXCLUDE": exclude, "BRANCH": branch})
+def run(capsys, base, exclude="", branch="", event=""):
+    env = {"BASE": base, "HEAD": "HEAD", "EXCLUDE": exclude, "BRANCH": branch, "GITHUB_EVENT_PATH": str(event)}
+    code = main(env)
     out = capsys.readouterr().out
     assert BAD not in out and PHONE not in out
     return code, out
@@ -354,3 +356,54 @@ def test_text_that_only_looks_like_contact_data(text):
 
 def test_a_real_github_com_address_counts():
     assert findings("jane" + "@" + "github.com") == {"email address"}
+
+
+@pytest.mark.parametrize(
+    ("login", "title", "body", "places"),
+    [
+        ("jane", "x " + BAD, None, ["email address in the pull request title"]),
+        ("jane", "x", "a\r\ncall " + PHONE + "\r\nb", ["phone number in the pull request description"]),
+        ("jane", "x", "write to me@example.org", []),
+        ("jane", "x", None, []),
+        ("dependabot[bot]", "x", "Signed-off-by: J <" + BAD + ">", []),  # quotes release notes
+        ("dependabot[bot]", "x " + BAD, "", ["email address in the pull request title"]),
+        ("dependabot-jane", "x", BAD, ["email address in the pull request description"]),
+    ],
+)
+def test_pull_request_text(repo, capsys, tmp_path_factory, login, title, body, places):
+    base = git("rev-parse", "HEAD")
+    commit("x")
+    event = tmp_path_factory.mktemp("event") / "event.json"
+    event.write_text(json.dumps({"pull_request": {"title": title, "body": body, "user": {"login": login}}}))
+    code, out = run(capsys, base, event=event)
+    assert code == bool(places) and out.splitlines()[1 : 1 + len(places)] == [f"contact-data: {p}" for p in places]
+    assert ("close and reopen" in out) == bool(places)
+
+
+def test_an_event_without_a_pull_request(repo, capsys, tmp_path_factory):
+    base = git("rev-parse", "HEAD")
+    commit("x")
+    event = tmp_path_factory.mktemp("event") / "event.json"
+    event.write_text(json.dumps({"before": base, "head_commit": {"message": BAD}}))
+    assert run(capsys, base, event=event)[0] == 0
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le", "utf-16-be"])  # the first one with a byte order mark
+@pytest.mark.parametrize("text", [BAD, "a\r\nb " + PHONE + "\r\nc", "\u65e5\u672c\n" + BAD])
+def test_utf16_text(repo, capsys, encoding, text):
+    base = git("rev-parse", "HEAD")
+    (repo / "a.txt").write_bytes(text.encode(encoding))
+    commit("x")
+    assert "added text of a.txt" in run(capsys, base)[1]
+
+
+def test_a_no_break_space_in_utf16_is_a_known_miss(repo, capsys):
+    base = git("rev-parse", "HEAD")
+    (repo / "a.txt").write_bytes(PHONE.replace(" ", "\u00a0").encode("utf-16"))
+    commit("x")
+    assert run(capsys, base)[0] == 0
+
+
+@pytest.mark.parametrize("text", ["abc\0" + PHONE, "mobile\0" + "1234567", BAD + "\0" + "x" * 80])
+def test_a_zero_byte_beside_contact_data(text):
+    assert findings(text)
