@@ -36,6 +36,7 @@ PHONE = re.compile(
     r"|(?<![\w+./=-])(?:"
     r"\(?0[1-9]\d{0,3}\)?(?: ?[/-] ?| )\d{6,8}"  # 0170/...
     r"|0[1-9]\d{1,2} \d{3,4} (?:\d{4}|\d\d \d\d)"  # 079 ... .. ..
+    rf"|01[567]\d{_CUT}(?=(?:\d{_SEP}?){{8}}(?!{_SEP}?\d))\d{{2,4}}(?:{_SEP}\d{{2,4}}){{1,3}}(?![.,:/]\d)"  # 0151 ...
     r"|01[567]\d{8,9}|(?!0123456789|[01]+\b)0[1-9]\d{8,9}"  # without gaps
     # Any country's own format, in groups: 9 to 11 digits that start with one zero, or an area code in brackets.
     r"|(?!\d\d(?P<date>[./-])\d\d(?P=date)(?:19|20)\d\d)"  # not a date
@@ -46,7 +47,7 @@ PHONE = re.compile(
     r")(?![\w-])"
     # Most of Europe writes numbers that look like any other number: they need a word for phone before them.
     rf"|(?i:{_WORD})(?!-\d)[^\w\n/]{{1,6}}"
-    r"(?!(?:19|20)\d\d[./-]\d\d[./-]\d\d(?!\d)|\d\d?[./-]\d\d?[./-]\d{4}(?!\d)|\d+/\d+/|(?:10|127|172|192)(?:\.\d{1,3}){3}(?!\d))"
+    r"(?!(?:19|20)\d\d[./-]\d\d[./-]\d\d(?!\d)|\d\d?[./-]\d\d?[./-](?:19|20)\d\d(?!\d)|\d+/\d+/|(?:10|127|172|192)(?:\.\d{1,3}){3}(?!\d))"
     rf"\(?\d(?:{_GAP}{{0,2}}\d){{6,12}}(?![\w-])"
 )
 # File names go to the log only when they can't hold contact data or a workflow command:
