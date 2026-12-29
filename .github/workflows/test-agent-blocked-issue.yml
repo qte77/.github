@@ -1,0 +1,33 @@
+---
+# Tests of the scripts in agent-blocked-issue.yml with a fake `gh` (tests/agent-blocked-issue/).
+# The reusable itself is not called here: that would open a real issue.
+name: Test Agent Blocked Issue
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/agent-blocked-issue.yml"
+      - ".github/workflows/test-agent-blocked-issue.yml"
+      - "tests/agent-blocked-issue/**"
+      - "pyproject.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (sanitise, scan, post)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --group dev
+      - run: uv run ruff check tests/agent-blocked-issue
+      - run: uv run ruff format --check tests/agent-blocked-issue
+      - run: uv run pytest tests/agent-blocked-issue -v
