@@ -24,6 +24,7 @@ ALLOWED = re.compile(
 )
 _GAP = r"[ \u00a0\u202f./()\u2010-\u2013-]"
 _SEP = r"[ \u00a0\u202f.'\u2019\u2010-\u2013-]"  # no slash: 013/014/015 is a list
+_CUT = rf"(?: ?[/\u2010-\u2013-] ?|{_SEP})"  # after the area code
 _WORD = (
     r"(?<![^\W_])(?:tel|tlf|(?:tele)?phone|telefoo?n|tel[e\u00e9]fono|t[e\u00e9]l[e\u00e9]phone|mobile?|m[o\u00f3]vil"
     r"|handy|cell|fax|gsm|whatsapp)(?:[ _-]?(?:no|nr|number|nummer))?"
@@ -33,18 +34,19 @@ PHONE = re.compile(
     rf"(?!\d{{1,3}}{_GAP}{{1,2}}\d{{4}}-\d\d-\d\d)"  # not a count before a date
     rf"\d{{1,3}}{_GAP}{{0,3}}\d(?:{_GAP}{{0,2}}\d){{6,12}}(?![\w-])"
     r"|(?<![\w+./=-])(?:"
-    r"\(?0[1-9]\d{1,3}\)?[ /-]\d{6,8}"  # 0170/...
+    r"\(?0[1-9]\d{0,3}\)?(?: ?[/-] ?| )\d{6,8}"  # 0170/...
     r"|0[1-9]\d{1,2} \d{3,4} (?:\d{4}|\d\d \d\d)"  # 079 ... .. ..
     r"|01[567]\d{8,9}|(?!0123456789|[01]+\b)0[1-9]\d{8,9}"  # without gaps
-    # Any country's own format, in groups: 9 to 11 digits after a leading zero, or an area code in brackets.
+    # Any country's own format, in groups: 9 to 11 digits that start with one zero, or an area code in brackets.
     r"|(?!\d\d(?P<date>[./-])\d\d(?P=date)(?:19|20)\d\d)"  # not a date
-    rf"(?=(?:\d(?:/|{_SEP})?){{9,11}}(?!{_SEP}?\d))"
-    rf"0\d{{1,4}}(?:/|{_SEP})\d{{2,4}}(?:{_SEP}\d{{2,4}}){{1,4}}(?![.,:/]\d)"
+    rf"(?<!\b0\d )(?=(?:\d{_CUT}?){{9,11}}(?!{_SEP}?\d))"
+    rf"0[1-9]\d{{0,3}}{_CUT}\d{{2,4}}(?:{_SEP}\d{{2,4}}){{1,4}}(?![.,:/]\d)"
     rf"|\(0?\d{{2,4}}\) ?(?=(?:\d{_SEP}?){{5,8}}(?!{_SEP}?\d))\d{{2,4}}(?:{_SEP}\d{{2,4}}){{1,3}}(?![.,:/]\d)"
-    r"|\(\d{3}\) ?\d{3}-\d{4}|\d{3}(?P<gap>[-. ])\d{3}(?P=gap)\d{4}"  # (415) 555-...
+    r"|\(\d{3}\) ?\d{3}-?\d{4}|\d{3}/\d{3}-\d{4}|(?:1[-. ])?\d{3}(?P<gap>[-. ])\d{3}(?P=gap)\d{4}"  # (415) 555-...
     r")(?![\w-])"
     # Most of Europe writes numbers that look like any other number: they need a word for phone before them.
-    rf"|(?i:{_WORD})[^\w\n/]{{1,6}}(?!\d{{4}}-\d\d-\d\d|\d\d?[./]\d\d?[./]\d{{4}}|\d+/\d+/)"
+    rf"|(?i:{_WORD})(?!-\d)[^\w\n/]{{1,6}}"
+    r"(?!(?:19|20)\d\d[./-]\d\d[./-]\d\d(?!\d)|\d\d?[./-]\d\d?[./-]\d{4}(?!\d)|\d+/\d+/|(?:10|127|172|192)(?:\.\d{1,3}){3}(?!\d))"
     rf"\(?\d(?:{_GAP}{{0,2}}\d){{6,12}}(?![\w-])"
 )
 # File names go to the log only when they can't hold contact data or a workflow command:
