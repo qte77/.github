@@ -98,6 +98,36 @@ def test_text_added_while_resolving_a_merge(repo, capsys, resolution, code):
     assert run(capsys, base)[0] == code
 
 
+HIDDEN = "a file whose name is not shown"
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("docs/a b.md", "docs/a b.md"),
+        ("docs/2026-12-27-[id] (1).md", "docs/2026-12-27-[id] (1).md"),
+        ("docs/20261227_235959_a_1.md", "docs/20261227_235959_a_1.md"),
+        (BAD + ".md", HIDDEN),
+        (BAD + ".pdf", HIDDEN),  # passes as text, because it looks like an image or document name
+        (BAD.replace("corp", "c\u00f6rp") + ".txt", HIDDEN),  # git writes the name with escapes
+        ("docs/0170 " + "1234567.txt", HIDDEN),
+        ("cv_0170_" + "1234567_x.txt", HIDDEN),
+        (PHONE.replace(" ", "\u00a0") + ".txt", HIDDEN),
+        ("a\n::error::x.md", HIDDEN),  # workflow commands
+        ("##[error]x.md", HIDDEN),
+    ],
+)
+def test_the_file_is_named_only_when_that_is_harmless(repo, capsys, name, shown):
+    base = git("rev-parse", "HEAD")
+    (repo / "docs").mkdir()
+    (repo / "clean.md").write_text("a")
+    (repo / name).write_text(BAD)
+    commit("x")
+    code, out = run(capsys, base)
+    found = [line.split(": ", 2)[2] for line in out.splitlines() if ": commit " in line]
+    assert code == 1 and found == [f"email address in added text of {shown}"]
+
+
 def test_file_names_and_skipped_paths_do_not_count(repo, capsys):
     base = git("rev-parse", "HEAD")
     (repo / "getty@tty1.service").write_text("a")
