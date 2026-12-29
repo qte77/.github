@@ -153,7 +153,8 @@ jobs:
 `actions/contact-data/` fails a PR when one of its commits holds an email address or phone number: in
 the author or committer, the message or the added lines. It guards against accidents, not intent:
 noreply addresses, common GitHub bots, `git@` URLs, `example.org` addresses and local host names pass.
-The log says where, never what. It is an action, not a reusable
+The log names the commit and the file, never the text;
+an unusual file name is left out too. It is an action, not a reusable
 workflow, because a called workflow can't bring its script along; it checks out the caller's repo
 itself, with full history, so give it its own job.
 
