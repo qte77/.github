@@ -206,7 +206,7 @@ with that title.
 |---|---|---|---|
 | `blocker_key` | yes | | Stable key, `^[a-z0-9-]{1,64}$`. Set it in the workflow, never from agent output: it is shown in logs |
 | `note_artifact` | no | `blocked-note` | Name of the artifact that holds `blocked-note.md` |
-| `private_names` (secret) | yes | | Names that must never be posted, one per line. List bare repo names, not only `owner/name` |
+| `private_names` (secret) | yes | | Names that must never be posted, one per line (commas are not separators). List bare repo names, not only `owner/name` |
 
 ```yaml
 permissions: {}
@@ -230,6 +230,7 @@ jobs:
         with:
           name: blocked-note
           path: blocked-note.md
+          retention-days: 1
 
   escalate:
     needs: agent
@@ -243,6 +244,9 @@ jobs:
     secrets:
       private_names: ${{ secrets.PRIVATE_NAMES }}
 ```
+
+**Warning:** on a public repo the note artifact is public until it expires, also when the scan blocks the
+post. Keep secrets and private names out of the note, and keep its retention short.
 
 - The calling job must grant `contents: read` and `issues: write`. Inside the workflow only the last job
   can write issues, and it gets the note only after the scan.

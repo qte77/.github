@@ -43,7 +43,7 @@ def script(step: str) -> str:
 def run(step: str, tmp_path: pathlib.Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     path = tmp_path / "step.py"
     path.write_text(script(step), encoding="utf-8")
-    return subprocess.run([sys.executable, str(path)], env=env, capture_output=True, text=True)
+    return subprocess.run([sys.executable, "-I", str(path)], env=env, capture_output=True, text=True)
 
 
 def prepare(tmp_path, note="Blocked: the token is missing.\n", key="feed-auth", names=NAMES):
@@ -233,6 +233,42 @@ def test_empty_output_from_the_first_job_posts_nothing(tmp_path, missing):
     result, calls = post(tmp_path, **{missing: ""})
     assert result.returncode != 0
     assert calls == []
+
+
+@pytest.mark.parametrize("breaks", ["\r", "\r\n", "\n", "\u2028"])
+def test_name_list_splits_on_any_line_break(tmp_path, breaks):
+    result, outputs = prepare(tmp_path, note="see secret-repo-x", names=f"first{breaks}secret-repo-x{breaks}")
+    assert result.returncode != 0
+    assert outputs == {}
+
+
+@pytest.mark.parametrize("dash", [*map(chr, range(0x2010, 0x2016)), "\u2212", "\ufe58", "\ufe63", "\uff0d"])
+def test_dash_variants_do_not_hide_a_name(tmp_path, dash):
+    for note, names in ((f"see secret{dash}repo-x", NAMES), ("see secret-repo-x", f"secret{dash}repo-x")):
+        result, outputs = prepare(tmp_path, note=note, names=names)
+        assert result.returncode != 0
+        assert outputs == {}
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [{"body": "x" * 4001}, {"title": "Agent blocked: " + "a" * 65}, {"title": "Something else"}],
+)
+def test_post_rechecks_title_and_body_before_calling_gh(tmp_path, bad):
+    result, calls = post(tmp_path, **bad)
+    assert result.returncode != 0
+    assert calls == []
+
+
+def test_post_accepts_a_body_and_title_at_the_cap(tmp_path):
+    result, calls = post(tmp_path, title="Agent blocked: " + "a" * 64, body="x" * 4000)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(writes(calls)) == 1
+
+
+def test_scripts_run_in_isolated_mode():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert re.findall(r"(?m)^ +shell: (.*)$", text) == ["python3 -I {0}"] * 2
 
 
 def test_only_the_post_job_may_write_issues():

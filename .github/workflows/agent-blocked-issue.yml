@@ -56,7 +56,7 @@ jobs:
           BLOCKER_KEY: ${{ inputs.blocker_key }}
           PRIVATE_NAMES: ${{ secrets.private_names }}
           RUN_ID: ${{ github.run_id }}
-        shell: python3 {0}
+        shell: python3 -I {0}
         run: |
           # The note is untrusted. Never print it, and never print a listed name: CI logs may be public.
           import json
@@ -68,6 +68,8 @@ jobs:
 
           LIMIT = 4000
           MARKER = "\n[truncated]"
+          # Dashes that look like "-", which NFKC leaves or maps to another dash.
+          DASHES = dict.fromkeys([*range(0x2010, 0x2016), 0x2212, 0xFE58, 0xFE63, 0xFF0D], "-")
           # Characters that render as nothing and could split a name.
           INVISIBLE = re.compile("[\u034f\u115f\u1160\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]")
 
@@ -83,7 +85,7 @@ jobs:
 
 
           def folded(text):
-              return unicodedata.normalize("NFKC", visible(text)).casefold()
+              return unicodedata.normalize("NFKC", visible(text)).casefold().translate(DASHES)
 
 
           def scan(*texts):
@@ -100,7 +102,7 @@ jobs:
               return re.sub(r"~(?=~)", "~\u200b", text)  # the note can't end its code fence
 
 
-          lines = os.environ.get("PRIVATE_NAMES", "").split("\n")
+          lines = os.environ.get("PRIVATE_NAMES", "").splitlines()  # any line break, also a lone \r
           names = [name for name in (folded(line).strip() for line in lines) if name]
           if not names:
               fail("the private_names secret is empty or missing")
@@ -154,10 +156,11 @@ jobs:
           BODY_JSON: ${{ needs.prepare.outputs.body }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        shell: python3 {0}
+        shell: python3 -I {0}
         run: |
           import json
           import os
+          import re
           import subprocess
           import sys
 
@@ -181,6 +184,9 @@ jobs:
               fail("no title or body from the first job; nothing posted")
           title = json.loads(os.environ["TITLE_JSON"])
           body = json.loads(os.environ["BODY_JSON"])
+          # The first job's limits, checked again by the job that can write.
+          if not re.fullmatch(r"Agent blocked: [a-z0-9-]{1,64}", title) or len(body) > 4000:
+              fail("title or body from the first job is out of bounds; nothing posted")
 
           labels = json.loads(gh("label", "list", "--search", LABEL, "--limit", "100", "--json", "name"))
           if LABEL not in [label["name"] for label in labels]:
