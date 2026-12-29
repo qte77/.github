@@ -68,9 +68,14 @@ AS_TEXT = ("--text", "--no-textconv", "--no-ext-diff", "--no-color", "--no-prefi
 
 def findings(text: str) -> set[str]:
     """Return the kinds of contact data in one line."""
-    text = unquote(text.replace("\0", ""))  # UTF-16 text has a zero byte per plain character; %40 in links
-    mail = any(not ALLOWED.fullmatch(m.group()) for m in EMAIL.finditer(text))
-    return ({"email address"} if mail else set()) | ({"phone number"} if PHONE.search(text) else set())
+    kinds = set()
+    for raw in {text, text.replace("\0", "")}:  # UTF-16 text has a zero byte in each plain character
+        plain = unquote(raw)  # %40 in links
+        if any(not ALLOWED.fullmatch(m.group()) for m in EMAIL.finditer(plain)):
+            kinds.add("email address")
+        if PHONE.search(plain):
+            kinds.add("phone number")
+    return kinds
 
 
 def name_findings(name: str) -> set[str]:

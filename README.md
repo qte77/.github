@@ -185,7 +185,8 @@ jobs:
 - A new commit can't fix a finding in the branch name: open the PR again from a branch with another name.
   GitHub itself prints the branch name in the job log.
 - Title and description are checked when a PR is opened or reopened and on each push. To clear a finding, edit
-  the text, then close and reopen the PR. The old description stays in its edit history until you delete it there.
+  the text, then close and reopen the PR. The old text stays visible: a title in the PR's timeline, a description
+  in its edit history.
   Dependabot's descriptions are not checked, because they quote release notes.
 - In UTF-16 files, numbers written with unusual separators, such as a no-break space, are missed.
 - Never checked: tag names, issues, comments and reviews, `*.lock` files, `vendor/` folders, and text added while

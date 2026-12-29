@@ -402,3 +402,8 @@ def test_a_no_break_space_in_utf16_is_a_known_miss(repo, capsys):
     (repo / "a.txt").write_bytes(PHONE.replace(" ", "\u00a0").encode("utf-16"))
     commit("x")
     assert run(capsys, base)[0] == 0
+
+
+@pytest.mark.parametrize("text", ["abc\0" + PHONE, "mobile\0" + "1234567", BAD + "\0" + "x" * 80])
+def test_a_zero_byte_beside_contact_data(text):
+    assert findings(text)
