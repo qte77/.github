@@ -3,7 +3,7 @@ name: "No contact data in new commits"
 description: >-
   Check out the caller's repo with its history and fail when a new commit holds an email address or
   phone number: in the author or committer, the message, the added lines or the name of a new file.
-  The branch name is checked too. Prints where, never what.
+  The branch name and the title and description of the pull request are checked too. Prints where, never what.
 author: qte77
 
 inputs:
@@ -11,7 +11,7 @@ inputs:
     description: >-
       Paths whose added lines and file names are not checked, one per line (git pathspecs, for
       example tests/).
-      Author, committer, message and branch name are always checked.
+      Author, committer, message, branch name and pull request text are always checked.
     required: false
     default: ""
 

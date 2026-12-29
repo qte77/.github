@@ -2,14 +2,17 @@
 """Find email addresses and phone numbers in new commits: author, committer, message, added lines, file names.
 
 Reads BASE, HEAD, EXCLUDE and BRANCH from the environment and checks the repo in the working directory.
+The title and description of a pull request come from the event file, because the log shows the environment.
 Standard library only. Messages say where the text is, never what it is: CI logs are public.
 """
 
+import json
 import os
 import re
 import subprocess
 import sys
 from collections.abc import Mapping
+from pathlib import Path
 from urllib.parse import unquote
 
 # Bounded, and started only at a word start, so that a very long word stays cheap.
@@ -65,7 +68,7 @@ AS_TEXT = ("--text", "--no-textconv", "--no-ext-diff", "--no-color", "--no-prefi
 
 def findings(text: str) -> set[str]:
     """Return the kinds of contact data in one line."""
-    text = unquote(text)  # %40 in links
+    text = unquote(text.replace("\0", ""))  # UTF-16 text has a zero byte per plain character; %40 in links
     mail = any(not ALLOWED.fullmatch(m.group()) for m in EMAIL.finditer(text))
     return ({"email address"} if mail else set()) | ({"phone number"} if PHONE.search(text) else set())
 
@@ -131,6 +134,18 @@ def scan(base: str, head: str, exclude: list[str]) -> tuple[int, list[str]]:
     return len(shas), found
 
 
+def pull_request_findings(path: str) -> list[str]:
+    """Check title and description in the event file, but not Dependabot's description: it quotes release notes."""
+    pull = json.loads(Path(path).read_text("utf-8")).get("pull_request") if path else None
+    if not pull:
+        return []
+    texts = {"title": pull["title"]}
+    if pull["user"]["login"] != "dependabot[bot]":  # no person's login can have brackets
+        texts["description"] = pull["body"] or ""
+    found = {(kind, place) for place, text in texts.items() for line in text.splitlines() for kind in findings(line)}
+    return [f"{kind} in the pull request {place}" for kind, place in sorted(found)]
+
+
 def main(env: Mapping[str, str]) -> int:
     """Print every finding; return 1 if there is one, 2 if git fails."""
     exclude = [line.strip() for line in env.get("EXCLUDE", "").splitlines() if line.strip()]
@@ -140,12 +155,15 @@ def main(env: Mapping[str, str]) -> int:
         print(f"contact-data: git {error.cmd[1]} failed: {error.stderr.decode('utf-8', 'replace').strip()}")
         return 2
     found += [f"{kind} in the branch name" for kind in sorted(name_findings(env.get("BRANCH", "")))]
+    in_text = pull_request_findings(env.get("GITHUB_EVENT_PATH", ""))
     print(f"contact-data: {count} commit(s) checked")
-    for line in found:
+    for line in found + in_text:
         print(f"contact-data: {line}")
+    if in_text:
+        print("Edit the title or description, then close and reopen the pull request to check it again.")
     if found:
         print("Remove it from the commit, or use an example.org address or your GitHub noreply address.")
-    return 1 if found else 0
+    return 1 if found or in_text else 0
 
 
 if __name__ == "__main__":
